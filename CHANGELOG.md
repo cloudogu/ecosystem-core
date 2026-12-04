@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- [#100] Bump Version of `k8s-dogu-operator-crd` from 3.3.0 to 3.5.0
+- [#100] Bump Version of `k8s-dogu-operator` from 3.39.1 to 3.39.2
+- [#100] Bump Version of `k8s-service-discovery` from 6.1.6 to 6.1.7
+- [#100] Bump Version of `lop-idp` from 1.3.3 to 1.3.4
+- [#100] Bump Version of `k8s-backup-operator` from 3.5.1 to 3.5.2
 
 ## [v4.11.0] - 2026-11-26
 ### Added
