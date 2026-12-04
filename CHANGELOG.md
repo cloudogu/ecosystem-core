@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- [#98] Add Prometheus CRDs as Helm dependency.
+  - To avoid conflicts, the Prometheus CRDs in the `k8s-prometheus` component are disabled by default.
 
 ## [v4.11.1] - 2026-12-04
 ### Changed

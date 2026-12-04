@@ -28,3 +28,8 @@ dependencies:
     version: "2.19.0"
     repository: "https://fluxcd-community.github.io/helm-charts"
     condition: flux.enabled
+  - name: prometheus-operator-crds
+    repository: "https://prometheus-community.github.io/helm-charts"
+    version: "33.0.2"
+    condition: monitoring.enabled
+

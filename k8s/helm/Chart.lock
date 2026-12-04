@@ -5,5 +5,8 @@ dependencies:
 - name: flux2
   repository: https://fluxcd-community.github.io/helm-charts
   version: 2.19.0
-digest: sha256:6f5012c57f2f208c3e33c74d5400d91e92b6c922d99631a8d51c470e3f0e3bbf
-generated: "2026-11-26T10:03:24.366708677+01:00"
+- name: prometheus-operator-crds
+  repository: https://prometheus-community.github.io/helm-charts
+  version: 33.0.2
+digest: sha256:2e72efe45df9a1ce8812adeed237ff3c63f456ff6afe31b5d6e28ab505ce6ab9
+generated: "2026-12-01T15:36:07.620952577+01:00"

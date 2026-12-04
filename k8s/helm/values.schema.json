@@ -253,6 +253,7 @@
         "enabled": { "type": "boolean" }
       }
     },
-    "flux2": { "type": "object" }
+    "flux2": { "type": "object" },
+    "prometheus-operator-crds": { "type": "object" }
   }
 }

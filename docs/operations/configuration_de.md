@@ -153,6 +153,24 @@ monitoring:
 | `enabled`    | `boolean` | Aktiviert den Monitoring-Stack                                  |
 | `components` | `map`     | Liste der Monitoring-Komponenten, strukturiert wie `components` |
 
+### Prometheus-CRDs als Helm-Dependency des Ecosystem-Core-Charts
+
+Die `k8s-prometheus`-Komponente benutzt im Hintergrund den Prometheus-Operator. Dieser bringt eigene CRDs mit, darunter
+die `ServiceMonitor` Ressource. Diese Ressource ermöglicht das Einbinden benutzerdefinierter Metrik-Endpunkte –
+eine Funktion, die von einigen unserer Komponenten genutzt wird.
+
+Wenn während der Installation des Ecosystem-Core-Charts das Monitoring aktiviert ist, kann es vorkommen,
+dass andere Komponenten – die auf die CRDs des Prometheus-Operators angewiesen sind – vor der `k8s-prometheus`-Komponente
+installiert werden, also noch bevor die CRDs selbst verfügbar sind.
+
+Die Lösung besteht darin, die CRDs des Prometheus-Operators aus der Komponente `k8s-prometheus` zu extrahieren
+und sie als Helm-Abhängigkeit für des Ecosystem-Core-Charts zu definieren. Wenn das Monitoring aktiviert ist,
+werden diese CRDs noch vor dem Component-Operator – und damit auch vor allen anderen Komponenten – installiert.
+Sollten Komponenten anschließend die Ressource `ServiceMonitor` verwenden, ist diese bereits im Cluster vorhanden,
+wodurch Fehler während der Installation vermieden werden.
+
+
+
 ## Default-Config-Job (`defaultConfig`)
 
 Der Default-Config-Job läuft einmalig nach Installation und Upgrade und schreibt initiale Werte in die globale CES-Konfiguration und die Dogu-Konfigurationen.
