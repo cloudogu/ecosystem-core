@@ -32,6 +32,10 @@ include build/make/clean.mk
 include build/make/k8s-component.mk
 include build/make/release.mk
 
+.PHONY: test-k8tz
+test-k8tz: $(BINARY_HELM) $(BINARY_YQ) ## Test timezone rendering after helm-update-dependencies.
+	@PATH="$(UTILITY_BIN_PATH):$$PATH" bash k8s/test-k8tz.sh "$(HELM_SOURCE_DIR)"
+
 test-default-config: $(GO_JUNIT_REPORT)
 	@echo "Compiling default-config..."
 	cd ${WORKDIR}/default-config && $(GO_ENV_VARS) go mod vendor

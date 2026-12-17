@@ -1,4 +1,5 @@
-{{- $waitForK8tz := and .Release.IsInstall .Values.k8tz.enabled -}}
+{{- /* A staged bootstrap can enable k8tz on upgrade, before installing the Dogu Operator. */ -}}
+{{- $waitForK8tz := and .Subcharts.k8tz (or .Release.IsInstall (index .Values.components "k8s-dogu-operator").disabled) -}}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -115,16 +116,19 @@ spec:
                     user: hook
               current-context: local
               EOF
+              timezone='{.spec.containers[0].env[?(@.name=="TZ")].value}'
+              zoneinfo='{.spec.containers[0].volumeMounts[?(@.mountPath=="/usr/share/zoneinfo")].mountPath}'
               for attempt in $(seq 1 30); do
-                mounts=$(kubectl --kubeconfig=/tmp/kubeconfig --namespace "$NAMESPACE" --request-timeout=3s run "${HOSTNAME}-k8tz-probe" \
+                injection=$(kubectl --kubeconfig=/tmp/kubeconfig --namespace "$NAMESPACE" --request-timeout=3s run "${HOSTNAME}-k8tz-probe" \
                   --image="$PROBE_IMAGE" --restart=Never --labels=dogu.name=k8tz-bootstrap-probe \
-                  --dry-run=server -o 'jsonpath={.spec.containers[0].volumeMounts[*].mountPath}') || mounts=''
-                case " $mounts " in
-                  *' /usr/share/zoneinfo '*) echo 'k8tz injected zoneinfo into the probe'; exit 0 ;;
-                esac
+                  --dry-run=server -o "jsonpath=$timezone:$zoneinfo") || injection=''
+                if [ "$injection" = "$EXPECTED_TIMEZONE:/usr/share/zoneinfo" ]; then
+                  echo 'k8tz injected the configured timezone and zoneinfo into the probe'
+                  exit 0
+                fi
                 sleep 2
               done
-              echo 'k8tz did not inject zoneinfo into the probe before the timeout' >&2
+              echo 'k8tz did not inject the configured timezone and zoneinfo before the timeout' >&2
               exit 1
           env:
             - name: NAMESPACE
@@ -133,6 +137,8 @@ spec:
                   fieldPath: metadata.namespace
             - name: PROBE_IMAGE
               value: {{ $image | quote }}
+            - name: EXPECTED_TIMEZONE
+              value: {{ include "k8tz.timezone" . | quote }}
       {{- end }}
       containers:
         - name: postrun

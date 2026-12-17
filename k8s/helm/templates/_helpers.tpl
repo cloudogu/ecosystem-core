@@ -125,17 +125,23 @@ Usage:
 {{- end }}
 
 {{/*
-Builds the effective components map by applying use-lop-idp overrides when the flag is set.
+Builds the effective components map with the k8tz and use-lop-idp overrides.
 The $_* assignments are required to suppress the return value of `set`, which would otherwise
 be rendered as text output into the generated YAML.
 */}}
 {{- define "ecosystem-core.effectiveComponents" -}}
 {{- $comps := deepCopy .Values.components -}}
-{{- if .Values.k8tz.enabled -}}
+{{- if .Subcharts.k8tz -}}
+  {{- if not (eq .Subcharts.k8tz.Values.enabled true) -}}
+    {{- fail "Set k8tz.enabled to a boolean to enable or disable k8tz." -}}
+  {{- end -}}
+  {{- $timezone := include "k8tz.timezone" . -}}
+  {{- if ne (include "k8tz.timezone" .Subcharts.k8tz) $timezone -}}
+    {{- fail "Set the instance timezone with global.timezone, not k8tz.global.timezone." -}}
+  {{- end -}}
   {{- $doguOp := index $comps "k8s-dogu-operator" -}}
   {{- $values := $doguOp.valuesObject | default dict -}}
   {{- $global := $values.global | default dict -}}
-  {{- $timezone := .Values.global.timezone | default "Europe/Berlin" -}}
   {{- if and (hasKey $global "timezone") (ne ($global.timezone | default "UTC") $timezone) -}}
     {{- fail "Move the existing Dogu Operator timezone override to global.timezone before enabling k8tz." -}}
   {{- end -}}
@@ -174,6 +180,10 @@ apiVersion: k8s.cloudogu.com/v1
 kind: Component
 metadata:
   name: {{ $c.name | default $name }}
+  {{- if and (eq $name "k8s-dogu-operator") .root.Subcharts.k8tz }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  {{- end }}
 spec:
   name: {{ $c.name | default $name }}
   namespace: {{ $c.helmNamespace | default "k8s" }}
@@ -205,7 +215,7 @@ spec:
   {{- if eq $n "k8s-service-discovery" }}
     {{ include "ecosystem-core.renderServiceDiscovery" (dict "name" $n "component" $comp "root" $root) }}
   {{- else }}
-    {{ include "ecosystem-core.renderComponent" (dict "name" $n "component" $comp) }}
+    {{ include "ecosystem-core.renderComponent" (dict "name" $n "component" $comp "root" $root) }}
   {{- end }}
 ---
 {{- end }}

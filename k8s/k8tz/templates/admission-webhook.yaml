@@ -1,14 +1,18 @@
-{{- $fqdn := printf "%s.%s.svc" (include "k8tz.serviceName" .) (include "k8tz.namespace" .) }}
-{{- $ca := genSelfSignedCert $fqdn (list) (list $fqdn) 5114 }}
-{{- if (not .Values.webhook.certManager.enabled) -}}
+{{/* Modified by Cloudogu: stable TLS and fail-open admission only for CES Dogu Pods. */}}
+{{- $tls := .Values.webhook -}}
+{{- if $tls.certManager.enabled -}}
+  {{- if or $tls.crtPEM $tls.keyPEM $tls.caBundle -}}
+    {{- fail "Disable k8tz.webhook.certManager.enabled when supplying PEM values." -}}
+  {{- end -}}
+{{- else -}}
 apiVersion: v1
 data:
-  tls.crt: {{ ternary (b64enc (trim $ca.Cert)) (b64enc (trim .Values.webhook.crtPEM)) (empty .Values.webhook.crtPEM) }}
-  tls.key: {{ ternary (b64enc (trim $ca.Key)) (b64enc (trim .Values.webhook.keyPEM)) (empty .Values.webhook.keyPEM) }}
+  tls.crt: {{ required "k8tz.webhook.crtPEM is required without cert-manager" (trim $tls.crtPEM) | b64enc }}
+  tls.key: {{ required "k8tz.webhook.keyPEM is required without cert-manager" (trim $tls.keyPEM) | b64enc }}
 kind: Secret
+type: kubernetes.io/tls
 metadata:
   namespace: {{ include "k8tz.namespace" . }}
-  creationTimestamp: null
   name: {{ include "k8tz.fullname" . }}-tls
   labels:
     {{- include "k8tz.labels" . | nindent 4 }}
@@ -18,7 +22,7 @@ apiVersion: admissionregistration.k8s.io/v1
 kind: MutatingWebhookConfiguration
 metadata:
   name: {{ include "k8tz.fullname" . }}
-  {{- if .Values.webhook.certManager.enabled }}
+  {{- if $tls.certManager.enabled }}
   annotations:
     cert-manager.io/inject-ca-from: {{ include "k8tz.namespace" . }}/{{ include "k8tz.fullname" . }}-tls
   {{- end }}
@@ -44,8 +48,8 @@ webhooks:
         namespace: {{ include "k8tz.namespace" . }}
         path: "/"
         port: {{ .Values.service.port }}
-      {{- if (not .Values.webhook.certManager.enabled) }}
-      caBundle: {{ ternary (b64enc (trim $ca.Cert)) (b64enc (trim .Values.webhook.caBundle)) (empty .Values.webhook.caBundle) }}
+      {{- if not $tls.certManager.enabled }}
+      caBundle: {{ required "k8tz.webhook.caBundle is required without cert-manager" (trim $tls.caBundle) | b64enc }}
       {{- end }}
     rules:
       - operations: [ "CREATE" ]

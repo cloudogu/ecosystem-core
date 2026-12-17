@@ -1,4 +1,6 @@
-# Default values for k8tz.
+# Modified by Cloudogu: opt-in dependency with managed TLS and CES admission scope.
+# Helm uses this default when --reuse-values replaces the parent chart's defaults.
+enabled: false
 
 kind: Deployment
 replicaCount: 1
@@ -6,7 +8,6 @@ replicaCount: 1
 namespace: k8tz  # set to `null` to use helm built-in namespace
 createNamespace: true  # set to `false` to disable namespace creation by the helm chart
 injectionStrategy: initContainer
-timezone: UTC
 injectedInitContainerName: k8tz
 injectAll: true
 cronJobTimeZone: false  # requires kubernetes >=1.24.0-beta.0 with 'CronJobTimeZone' feature gate enabled (alpha)
@@ -17,28 +18,21 @@ verbose: false
 labels: {}
 
 webhook:
-  failurePolicy: Fail
-
   tlsMinVersion: ""
   tlsCipherSuites: ""
 
   certManager:
-    enabled: false
+    enabled: true
     secretTemplate: {}
     duration: 2160h
     renewBefore: 720h
-    issuerRef:
-      name: selfsigned
-      kind: ClusterIssuer
+    # Leave empty to create a self-signed Issuer in the controller namespace.
+    issuerRef: {}
 
-  crtPEM: |
-
-  keyPEM: |
-
-  caBundle: |
-
-  ignoredNamespaces:
-    - kube-system
+  # Supply all three PEM values when certManager.enabled is false.
+  crtPEM: ""
+  keyPEM: ""
+  caBundle: ""
 
 image:
   repository: quay.io/k8tz/k8tz

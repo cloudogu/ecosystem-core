@@ -4,6 +4,7 @@ values:
     componentOperator: cloudogu/k8s-component-operator:1.15.1
     defaultConfig: cloudogu/ecosystem-core-default-config:4.11.1
     kubectl: docker.io/alpine/kubectl:1.37.2
+    k8tz: quay.io/k8tz/k8tz:0.22.0
     fluxHelmController: ghcr.io/fluxcd/helm-controller:v1.6.2
     fluxSourceController: ghcr.io/fluxcd/source-controller:v1.9.2
     fluxCLI: ghcr.io/fluxcd/flux-cli:v2.9.1
@@ -25,6 +26,10 @@ patches:
         registry: "{{ registryFrom .images.defaultConfig }}"
         repository: "{{ repositoryFrom .images.defaultConfig }}"
         tag: "{{ tagFrom .images.defaultConfig }}"
+    k8tz:
+      image:
+        repository: "{{ registryFrom .images.k8tz }}/{{ repositoryFrom .images.k8tz }}"
+        tag: "{{ tagFrom .images.k8tz }}"
     flux2:
       cli:
         image: "{{ registryFrom .images.fluxCLI }}/{{ repositoryFrom .images.fluxCLI }}"

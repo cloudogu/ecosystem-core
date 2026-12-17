@@ -1,3 +1,5 @@
+{{/* Modified by Cloudogu: use the CES instance timezone and mount TLS directly.
+     k8tz 0.22.0 reloads the key pair from disk on every TLS handshake. */}}
 {{- if and (ne .Values.kind "DaemonSet") (ne .Values.kind "Deployment") }}
   {{ fail "kind must be Deployment or DaemonSet (case sensitive)" }}
 {{- end }}
@@ -17,11 +19,10 @@ spec:
       {{- include "k8tz.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- with .Values.podAnnotations }}
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/admission-webhook.yaml") . | sha256sum }}
-        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-        {{- end }}
+      {{- end }}
       labels:
         {{- include "k8tz.podLabels" . | nindent 8 }}
     spec:
@@ -29,10 +30,6 @@ spec:
       - name: tls
         secret:
           secretName: {{ include "k8tz.fullname" . }}-tls
-      {{- if .Values.webhook.certManager.enabled }}
-      - name: shared-tls
-        emptyDir: {}
-      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -45,7 +42,7 @@ spec:
           args:
           - "webhook"
           - "--timezone"
-          - {{ get (.Values.global | default dict) "timezone" | default "Europe/Berlin" | quote }}
+          - {{ include "k8tz.timezone" . | quote }}
           - "--injection-strategy"
           - {{ .Values.injectionStrategy | quote }}
           - "--inject={{ .Values.injectAll }}"
@@ -55,12 +52,6 @@ spec:
           {{- if .Values.verbose }}
           - "--verbose"
           - "--bootstrap-verbose"
-          {{- end }}
-          {{- if .Values.webhook.certManager.enabled }}
-          - "--tls-crt"
-          - "/run/secrets/shared-tls/tls.crt"
-          - "--tls-key"
-          - "/run/secrets/shared-tls/tls.key"
           {{- end }}
           {{- if .Values.cronJobTimeZone }}
           {{- if and (ge .Capabilities.KubeVersion.Major "1") (ge .Capabilities.KubeVersion.Minor "24") }}
@@ -92,11 +83,6 @@ spec:
             - name: tls
               mountPath: /run/secrets/tls
               readOnly: true
-            {{- if .Values.webhook.certManager.enabled }}
-            - name: shared-tls
-              mountPath: /run/secrets/shared-tls
-              readOnly: true
-            {{- end }}
           ports:
             - name: https
               containerPort: 8443
@@ -113,29 +99,6 @@ spec:
               scheme: HTTPS
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-        {{- if .Values.webhook.certManager.enabled }}
-        - name: {{ .Chart.Name }}-cert-watcher
-          args:
-          - "cert-watcher"
-          - "--tls-crt"
-          - "/run/secrets/shared-tls/tls.crt"
-          - "--tls-key"
-          - "/run/secrets/shared-tls/tls.key"
-          - "--secret-name"
-          - {{ include "k8tz.fullname" . }}-tls
-          - "--secret-namespace"
-          - {{ include "k8tz.namespace" . }}
-          securityContext:
-            {{- include "k8tz.securityContext" . | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          volumeMounts:
-            - name: tls
-              mountPath: /run/secrets/tls
-              readOnly: true
-            - name: shared-tls
-              mountPath: /run/secrets/shared-tls
-        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

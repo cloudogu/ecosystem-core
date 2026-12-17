@@ -15,13 +15,52 @@ Die Konfiguration erfolgt über die Datei `values.yaml`.
 
 ## Dogu-Zeitzone (`k8tz`)
 
-Mit `k8tz.enabled: true` erhalten neu erstellte Pods mit dem Label `dogu.name` im Namespace des Releases die Zeitzonendateien. `global.timezone` setzt die IANA-Zeitzone der Instanz (Standard bei aktiviertem k8tz: `Europe/Berlin`). Derselbe Wert konfiguriert `TZ` im Dogu-Operator-Release.
+k8tz ist standardmäßig deaktiviert, auch beim Upgrade älterer Core-Versionen mit `--reuse-values`.
+Bei aktiviertem k8tz erhalten neue Pods mit dem Label `dogu.name` im Namespace des Core-Releases die Zeitzonendateien.
+Die IANA-Zeitzone gilt für k8tz und den Dogu-Operator gemeinsam (Standard: `Europe/Berlin`):
 
-Vor der Aktivierung in einer bestehenden Instanz die bisher wirksame Zeitzone nach `global.timezone` übernehmen. Den alten Zeitzonenschlüssel aus `components.k8s-dogu-operator.valuesObject.global` oder der über `valuesConfigRef` referenzierten ConfigMap entfernen. Andere Overrides bleiben erhalten.
+```yaml
+k8tz:
+  enabled: true
+global:
+  timezone: America/Phoenix
+```
 
-Bei einer Helm-Erstinstallation mit aktivem k8tz wartet `ecosystem-core`, bis der Webhook in einer serverseitigen Probe tatsächlich die Zonendateien einbindet. Den ersten Blueprint erst nach erfolgreichem Helm-Abschluss anwenden. Bei einem Upgrade wartet Helm über diese Prüfung nicht auf k8tz. Vor dem Neuerstellen von Dogus nach einer Aktivierung oder Zeitzonenänderung auf das bereite k8tz-Deployment warten.
+### TLS und Erstinstallation
 
-Ist der Webhook unerreichbar, starten neue Pods ohne injizierte Zeitzonendateien. Solche Pods nach der Wiederherstellung neu erstellen. Sowohl der Controller als auch der injizierte Init-Container benötigen Zugriff auf `k8tz.image.repository`.
+Standardmäßig müssen cert-manager und dessen CA-Injector **vor der Aktivierung von k8tz** laufen. Core erstellt
+einen selbstsignierenden `Issuer` im k8tz-Namespace. Für einen vorhandenen Issuer stattdessen
+`k8tz.webhook.certManager.issuerRef` setzen. Bei Argo CD das Feld `/webhooks/0/clientConfig/caBundle` des Webhooks
+dem CA-Injector überlassen.
+
+Damit der Webhook bei einer neuen Helm-Installation vor dem Dogu-Operator bereit ist, in dieser Reihenfolge vorgehen:
+
+1. Falls Core den cert-manager installiert, Core mit `components.k8s-dogu-operator.disabled: true` und deaktiviertem
+   k8tz installieren. Auf cert-manager und CA-Injector warten. Bei vorhandenem TLS entfällt dieser Schritt.
+2. Core mit aktiviertem k8tz und weiterhin deaktiviertem Dogu-Operator installieren oder aktualisieren. Der Hook
+   prüft Zeitzone und Zoneinfo-Mount an einem serverseitigen Pod-Dry-Run. Den erfolgreichen Helm-Abschluss abwarten.
+3. Den Dogu-Operator im nächsten Upgrade aktivieren. Den ersten Blueprint erst anwenden, wenn der Operator bereit ist.
+
+Bei einer Installation in einem Helm-Aufruf sichert der Hook den Abschluss ab, die Startreihenfolge der Controller
+bleibt offen. Argo CD legt die Dogu-Operator-Component nach der Probe in Sync-Welle 1 an. Für k8tz ohne cert-manager
+`k8tz.webhook.certManager.enabled: false` setzen und `crtPEM`, `keyPEM` und `caBundle` unter `k8tz.webhook` per
+`--set-file` übergeben. Das Zertifikat muss `<Release>.<k8tz-Namespace>.svc` abdecken. Den privaten Schlüssel
+nicht in Git speichern und den Zugriff auf Helm-Release-Secrets beschränken. Die Erneuerung erfolgt dann manuell.
+
+### Upgrade einer bestehenden Instanz
+
+Den Dogu-Operator aktiviert lassen. `data.timezone` aus `k8s-dogu-operator-manager-config` nach `global.timezone`
+übernehmen. Den alten Schlüssel `timezone` aus `components.k8s-dogu-operator.valuesObject.global` oder der über
+`valuesConfigRef` referenzierten ConfigMap entfernen. Helm die vollständige aktualisierte Values-Datei übergeben,
+damit kein alter Override erhalten bleibt.
+
+Reguläre Helm-Upgrades überspringen die Probe. Nach Aktivierung oder Zeitzonenänderung den k8tz-Rollout abwarten
+und den gewünschten Wert in der ConfigMap des Operators prüfen. Dann die Dogu-Pods neu erstellen. Ein Container-Neustart
+im selben Pod löst keine Admission aus. Ist der Webhook unerreichbar, können Pods weiterhin starten. Diese Pods nach
+der Wiederherstellung neu erstellen. Controller und injizierter Init-Container benötigen Zugriff auf `k8tz.image.repository`.
+
+V2-Pods können zwei `TZ`-Einträge mit demselben wirksamen Wert enthalten. Kubernetes kann warnen oder ein serverseitiges
+Apply des gesamten injizierten Pods ablehnen. Pods deshalb über den zugehörigen Workload neu erstellen.
 
 ## Component-Operator-Konfiguration (`k8s-component-operator`)
 

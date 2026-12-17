@@ -14,6 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/* Modified by Cloudogu: share the instance timezone default with the Dogu Operator. */}}
+{{- define "k8tz.timezone" -}}
+{{- get (.Values.global | default dict) "timezone" | default "Europe/Berlin" -}}
+{{- end }}
+
 {{/*
 Expand the name of the chart.
 */}}
@@ -144,16 +149,4 @@ unless the built-in namespace from helm will be used.
 */}}
 {{- define "k8tz.namespace" }}
 {{- default .Release.Namespace .Values.namespace }}
-{{- end }}
-
-{{/*
-Returns list of namespaces which k8tz controller
-should ignore in webhook level. It contains k8tz
-namespace by default.
-*/}}
-{{- define "k8tz.webhook.ignoredNamespaces" -}}
-- {{ include "k8tz.namespace" . }}
-{{- if .Values.webhook.ignoredNamespaces }}
-{{ toYaml .Values.webhook.ignoredNamespaces }}
-{{- end }}
 {{- end }}

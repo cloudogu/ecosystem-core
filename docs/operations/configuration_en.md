@@ -16,13 +16,50 @@ Configuration is done via the `values.yaml` file.
 
 ## Dogu timezone (`k8tz`)
 
-Set `k8tz.enabled: true` to inject zoneinfo into newly created Pods with the `dogu.name` label in the release namespace. Set `global.timezone` to the instance's IANA timezone (default: `Europe/Berlin` when k8tz is enabled). This value also configures `TZ` in the Dogu Operator release.
+By default, k8tz is off, including on upgrades from earlier Core releases with `--reuse-values`.
+When enabled, the webhook adds zoneinfo to new Pods labeled `dogu.name` in the Core release namespace.
+Set the IANA timezone once for both k8tz and the Dogu Operator (default: `Europe/Berlin`):
 
-Before enabling k8tz on an existing installation, copy the current effective timezone to `global.timezone`. Remove the old timezone key from `components.k8s-dogu-operator.valuesObject.global` or the ConfigMap referenced by `valuesConfigRef`, and keep any unrelated overrides.
+```yaml
+k8tz:
+  enabled: true
+global:
+  timezone: America/Phoenix
+```
 
-During a fresh Helm install with k8tz enabled, `ecosystem-core` waits until the webhook injects zoneinfo into a server-side dry-run probe. Apply the first blueprint only after Helm succeeds. Helm upgrades do not run this probe. After enabling k8tz or changing the timezone, wait for the k8tz Deployment to become ready before recreating existing Dogu Pods.
+### TLS and first installation
 
-If the webhook is unreachable, new Pods can still start without timezone injection. Recreate those Pods once k8tz is ready again. Both the controller and the injected init container need access to the configured `k8tz.image.repository`.
+By default, cert-manager and its CA injector must be running **before enabling k8tz**. Core creates a self-signed
+`Issuer` in the k8tz namespace. To use an existing issuer, set `k8tz.webhook.certManager.issuerRef` instead.
+For Argo CD, leave the webhook's `/webhooks/0/clientConfig/caBundle` to the CA injector.
+
+For a new Helm installation, use these steps to ensure the webhook is working before installing the Dogu Operator:
+
+1. If Core installs cert-manager, install Core with `components.k8s-dogu-operator.disabled: true` and k8tz off.
+   Wait for cert-manager and the CA injector. Skip this step if TLS is already available.
+2. Install or upgrade Core with k8tz enabled and the Dogu Operator still disabled. The hook checks the timezone and
+   zoneinfo mount on a server-side dry-run Pod. Wait for Helm to succeed.
+3. Enable the Dogu Operator in the next upgrade. Apply the first blueprint only after the operator is ready.
+
+In a single Helm install, the hook gates completion, not the order of the two controllers. Argo CD applies the
+Dogu Operator Component in sync wave 1, after the probe. To enable k8tz without cert-manager, set
+`k8tz.webhook.certManager.enabled: false` and supply `crtPEM`, `keyPEM` and `caBundle` under
+`k8tz.webhook` via `--set-file`. The certificate must cover `<release>.<k8tz-namespace>.svc`.
+Keep the private key out of Git and restrict access to Helm release Secrets. You manage renewal in this mode.
+
+### Upgrading an existing instance
+
+Keep the Dogu Operator enabled. Copy `data.timezone` from `k8s-dogu-operator-manager-config` to `global.timezone`.
+Remove the old `timezone` key from `components.k8s-dogu-operator.valuesObject.global` or the ConfigMap referenced by
+`valuesConfigRef`. Pass the complete updated values file to Helm so it does not reuse a stale override.
+
+Normal Helm upgrades skip the probe. After enabling k8tz or changing the timezone, wait for the k8tz rollout and
+verify that the operator ConfigMap shows the requested timezone. Then recreate Dogu Pods. Restarting a container
+in place does not run admission. If the webhook is down, Pods can still start; recreate them after recovery.
+Both the controller and the injected init container need access to `k8tz.image.repository`.
+
+V2 Pods can contain two `TZ` entries with the same effective value. Kubernetes may warn or reject server-side
+apply of the entire admitted Pod. Recreate Pods through their owning workload instead.
 
 ## Component Operator Configuration (`k8s-component-operator`)
 

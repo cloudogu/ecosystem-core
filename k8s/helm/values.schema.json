@@ -58,7 +58,23 @@
         "timezone": { "type": "string", "minLength": 1 }
       }
     },
-    "k8tz": { "type": "object" },
+    "k8tz": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "webhook": {
+          "type": "object",
+          "properties": {
+            "certManager": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
     "skipPreconditionValidation": {
       "type": "boolean",
       "description": "Skip validation of preconditions. This is useful for local development or in ArgoCD contexts. Default: false."

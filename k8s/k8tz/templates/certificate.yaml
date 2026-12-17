@@ -1,5 +1,19 @@
+{{/* Modified by Cloudogu: use a namespaced issuer unless an external issuer is configured. */}}
 {{- if .Values.webhook.certManager.enabled -}}
 {{- $fqdn := printf "%s.%s.svc" (include "k8tz.serviceName" .) (include "k8tz.namespace" .) }}
+{{- $issuer := printf "%s-selfsigned" (include "k8tz.fullname" .) }}
+{{- if not .Values.webhook.certManager.issuerRef }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $issuer }}
+  namespace: {{ include "k8tz.namespace" . }}
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -16,8 +30,6 @@ spec:
   dnsNames: {{ (list $fqdn) }}
   duration: {{ .Values.webhook.certManager.duration }}
   renewBefore: {{ .Values.webhook.certManager.renewBefore }}
-  {{- with .Values.webhook.certManager.issuerRef }}
   issuerRef:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- .Values.webhook.certManager.issuerRef | default (dict "kind" "Issuer" "name" $issuer) | toYaml | nindent 4 }}
 {{- end }}

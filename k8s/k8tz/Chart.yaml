@@ -1,3 +1,4 @@
+# Modified by Cloudogu: CES-specific chart version and admission scope.
 annotations:
   artifacthub.io/changes: |
     - kind: "changed"
@@ -9,7 +10,7 @@ annotations:
       url: "https://github.com/k8tz/k8tz"
 apiVersion: v2
 appVersion: 0.22.0
-description: Kubernetes admission controller to inject timezones into Pods and CronJobs
+description: Kubernetes admission controller to inject the CES timezone into Dogu Pods
 home: http://k8tz.io
 icon: https://github.com/k8tz/k8tz/raw/master/assets/k8tz-icon-transparent.png
 keywords:
