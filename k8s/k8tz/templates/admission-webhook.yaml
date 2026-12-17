@@ -1,4 +1,5 @@
 {{/* Modified by Cloudogu: stable TLS and fail-open admission only for CES Dogu Pods. */}}
+{{- if include "k8tz.enabled" . -}}
 {{- $tls := .Values.webhook -}}
 {{- if $tls.certManager.enabled -}}
   {{- if or $tls.crtPEM $tls.keyPEM $tls.caBundle -}}
@@ -56,3 +57,4 @@ webhooks:
         apiGroups: [""]
         apiVersions: ["v1"]
         resources: ["pods"]
+{{- end }}

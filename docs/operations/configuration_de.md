@@ -15,9 +15,10 @@ Die Konfiguration erfolgt über die Datei `values.yaml`.
 
 ## Dogu-Zeitzone (`k8tz`)
 
-k8tz ist standardmäßig deaktiviert, auch beim Upgrade älterer Core-Versionen mit `--reuse-values`.
-Bei aktiviertem k8tz erhalten neue Pods mit dem Label `dogu.name` im Namespace des Core-Releases die Zeitzonendateien.
-Die IANA-Zeitzone gilt für k8tz und den Dogu-Operator gemeinsam (Standard: `Europe/Berlin`):
+Bei einer Helm-Neuinstallation ist k8tz standardmäßig aktiv. Mit `k8tz.enabled: false` lässt es sich abschalten.
+Bei Helm-Upgrades bleibt der bisherige Zustand erhalten. Auch mit `--reuse-values` bleibt k8tz auf Instanzen
+ohne k8tz deaktiviert. Der Webhook ergänzt die Zeitzonendateien in neuen Pods mit dem Label `dogu.name` im
+Namespace des Core-Releases. Die IANA-Zeitzone gilt für k8tz und den Dogu-Operator gemeinsam (Standard: `Europe/Berlin`):
 
 ```yaml
 k8tz:
@@ -28,28 +29,32 @@ global:
 
 ### TLS und Erstinstallation
 
-Standardmäßig müssen cert-manager und dessen CA-Injector **vor der Aktivierung von k8tz** laufen. Core erstellt
-einen selbstsignierenden `Issuer` im k8tz-Namespace. Für einen vorhandenen Issuer stattdessen
-`k8tz.webhook.certManager.issuerRef` setzen. Bei Argo CD das Feld `/webhooks/0/clientConfig/caBundle` des Webhooks
-dem CA-Injector überlassen.
+Der Component-Operator installiert cert-manager. Fehlen die Zertifikats-APIs beim Rendern des Core-Charts,
+wartet ein Job im k8tz-Namespace auf die APIs und legt `Issuer` und `Certificate` an. Beim nächsten Upgrade
+übernimmt Helm die Verwaltung. Standardmäßig verwendet cert-manager einen selbstsignierenden Issuer und sein
+CA-Injector konfiguriert den Webhook. Für einen vorhandenen Issuer `k8tz.webhook.certManager.issuerRef` setzen.
 
-Damit der Webhook bei einer neuen Helm-Installation vor dem Dogu-Operator bereit ist, in dieser Reihenfolge vorgehen:
+Für die Installation in einem Helm-Aufruf ein Dogu-Operator-Chart mit `timezoneProbe` im Namespace des
+Core-Releases verwenden. Dessen Pre-Install-Hook wartet, bis ein serverseitiger Pod-Dry-Run sowohl den
+konfigurierten `TZ`-Wert als auch den Mount `/usr/share/zoneinfo` liefert. Core prüft die Injektion ebenfalls
+vor Abschluss der Installation. Den ersten Blueprint erst anwenden, wenn der Dogu-Operator bereit ist.
 
-1. Falls Core den cert-manager installiert, Core mit `components.k8s-dogu-operator.disabled: true` und deaktiviertem
-   k8tz installieren. Auf cert-manager und CA-Injector warten. Bei vorhandenem TLS entfällt dieser Schritt.
-2. Core mit aktiviertem k8tz und weiterhin deaktiviertem Dogu-Operator installieren oder aktualisieren. Der Hook
-   prüft Zeitzone und Zoneinfo-Mount an einem serverseitigen Pod-Dry-Run. Den erfolgreichen Helm-Abschluss abwarten.
-3. Den Dogu-Operator im nächsten Upgrade aktivieren. Den ersten Blueprint erst anwenden, wenn der Operator bereit ist.
+Ältere Dogu-Operator-Charts wie `3.39.2` ignorieren `timezoneProbe`. In diesem Fall Core zuerst mit
+`components.k8s-dogu-operator.disabled: true` installieren. Nach erfolgreicher Installation den Dogu-Operator
+per Helm-Upgrade aktivieren. Einen bereits laufenden Operator für ein Upgrade aktiviert lassen.
 
-Bei einer Installation in einem Helm-Aufruf sichert der Hook den Abschluss ab, die Startreihenfolge der Controller
-bleibt offen. Argo CD legt die Dogu-Operator-Component nach der Probe in Sync-Welle 1 an. Für k8tz ohne cert-manager
+Argo CD rendert Core bei jedem Sync als Neuinstallation. Für bestehende Instanzen bis zur Migration
+`k8tz.enabled: false` setzen. Argo CD legt die Dogu-Operator-Component nach der Probe in Sync-Welle 1 an.
+Das Feld `/webhooks/0/clientConfig/caBundle` des Webhooks dem CA-Injector überlassen.
+
+Um das k8tz-Zertifikat selbst zu verwalten,
 `k8tz.webhook.certManager.enabled: false` setzen und `crtPEM`, `keyPEM` und `caBundle` unter `k8tz.webhook` per
 `--set-file` übergeben. Das Zertifikat muss `<Release>.<k8tz-Namespace>.svc` abdecken. Den privaten Schlüssel
 nicht in Git speichern und den Zugriff auf Helm-Release-Secrets beschränken. Die Erneuerung erfolgt dann manuell.
 
 ### Upgrade einer bestehenden Instanz
 
-Den Dogu-Operator aktiviert lassen. `data.timezone` aus `k8s-dogu-operator-manager-config` nach `global.timezone`
+Zur Aktivierung `k8tz.enabled: true` setzen und `data.timezone` aus `k8s-dogu-operator-manager-config` nach `global.timezone`
 übernehmen. Den alten Schlüssel `timezone` aus `components.k8s-dogu-operator.valuesObject.global` oder der über
 `valuesConfigRef` referenzierten ConfigMap entfernen. Helm die vollständige aktualisierte Values-Datei übergeben,
 damit kein alter Override erhalten bleibt.

@@ -1,7 +1,4 @@
-# Modified by Cloudogu: opt-in dependency with managed TLS and CES admission scope.
-# Helm uses this default when --reuse-values replaces the parent chart's defaults.
-enabled: false
-
+# Modified by Cloudogu: Core decides activation, including with --reuse-values.
 kind: Deployment
 replicaCount: 1
 

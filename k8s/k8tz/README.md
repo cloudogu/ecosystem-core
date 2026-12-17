@@ -1,9 +1,9 @@
 # Kubernetes Timezone Controller - Helm Chart
 
-> Modified by Cloudogu from k8tz v0.22.0 for use as an opt-in dependency of ecosystem-core.
+> Modified by Cloudogu from k8tz v0.22.0 for use as a dependency of ecosystem-core. New Helm installations enable it by default.
 > CES uses `global.timezone`, targets only Pods labeled `dogu.name` in the parent release namespace and fixes failure policy to `Ignore`.
 > TLS uses cert-manager with a namespaced Issuer by default, or a supplied certificate, key and CA bundle. The controller reads the mounted Secret directly.
-> The instructions below describe upstream k8tz only. For CES, follow the ecosystem-core configuration guide instead.
+> The instructions below describe upstream k8tz only. For CES, follow the [ecosystem-core configuration guide](../../docs/operations/configuration_en.md#dogu-timezone-k8tz).
 
 ![Lint Chart Workflow Status](https://img.shields.io/github/actions/workflow/status/k8tz/k8tz/helm-lint.yaml?branch=master&label=Lint)
 ![Build Chart Workflow Status](https://img.shields.io/github/actions/workflow/status/k8tz/k8tz/helm-release.yaml?branch=master&label=Release)

@@ -1,5 +1,6 @@
 {{/* Modified by Cloudogu: use the CES instance timezone and mount TLS directly.
      k8tz 0.22.0 reloads the key pair from disk on every TLS handshake. */}}
+{{- if include "k8tz.enabled" . -}}
 {{- if and (ne .Values.kind "DaemonSet") (ne .Values.kind "Deployment") }}
   {{ fail "kind must be Deployment or DaemonSet (case sensitive)" }}
 {{- end }}
@@ -115,3 +116,4 @@ spec:
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}

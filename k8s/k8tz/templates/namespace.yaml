@@ -1,4 +1,4 @@
-{{- if (and .Values.namespace .Values.createNamespace) }}
+{{- if and (include "k8tz.enabled" .) .Values.namespace .Values.createNamespace }}
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -16,9 +16,10 @@ Configuration is done via the `values.yaml` file.
 
 ## Dogu timezone (`k8tz`)
 
-By default, k8tz is off, including on upgrades from earlier Core releases with `--reuse-values`.
-When enabled, the webhook adds zoneinfo to new Pods labeled `dogu.name` in the Core release namespace.
-Set the IANA timezone once for both k8tz and the Dogu Operator (default: `Europe/Berlin`):
+New Helm installations enable k8tz by default. Set `k8tz.enabled: false` to opt out. Helm upgrades preserve
+the current activation state, including when upgrading a release without k8tz using `--reuse-values`.
+The webhook adds zoneinfo to new Pods labeled `dogu.name` in the Core release namespace. Set the IANA
+timezone once for both k8tz and the Dogu Operator (default: `Europe/Berlin`):
 
 ```yaml
 k8tz:
@@ -29,27 +30,32 @@ global:
 
 ### TLS and first installation
 
-By default, cert-manager and its CA injector must be running **before enabling k8tz**. Core creates a self-signed
-`Issuer` in the k8tz namespace. To use an existing issuer, set `k8tz.webhook.certManager.issuerRef` instead.
-For Argo CD, leave the webhook's `/webhooks/0/clientConfig/caBundle` to the CA injector.
+The Component Operator installs cert-manager. If the certificate APIs are missing when Helm renders Core,
+a Job in the k8tz namespace waits for them and creates the `Issuer` and `Certificate`. Helm manages them
+directly on the next upgrade. By default, cert-manager uses a self-signed issuer and its CA injector configures
+the webhook. To use an existing issuer, set `k8tz.webhook.certManager.issuerRef`.
 
-For a new Helm installation, use these steps to ensure the webhook is working before installing the Dogu Operator:
+For a single Helm installation, use a Dogu Operator chart that supports `timezoneProbe` in the Core release
+namespace. Its pre-install hook waits until a server-side Pod dry run returns both the configured `TZ` and
+the `/usr/share/zoneinfo` mount. Core also checks injection before completing the installation. Wait for the
+Dogu Operator to become available before applying the first blueprint.
 
-1. If Core installs cert-manager, install Core with `components.k8s-dogu-operator.disabled: true` and k8tz off.
-   Wait for cert-manager and the CA injector. Skip this step if TLS is already available.
-2. Install or upgrade Core with k8tz enabled and the Dogu Operator still disabled. The hook checks the timezone and
-   zoneinfo mount on a server-side dry-run Pod. Wait for Helm to succeed.
-3. Enable the Dogu Operator in the next upgrade. Apply the first blueprint only after the operator is ready.
+Older Dogu Operator charts such as `3.39.2` ignore `timezoneProbe`. With these charts, install Core with
+`components.k8s-dogu-operator.disabled: true`, wait for the Core installation to succeed, then enable the
+Dogu Operator in a Helm upgrade. Do not disable a running operator to perform an upgrade.
 
-In a single Helm install, the hook gates completion, not the order of the two controllers. Argo CD applies the
-Dogu Operator Component in sync wave 1, after the probe. To enable k8tz without cert-manager, set
+Argo CD renders Core as a new installation on every sync. Set `k8tz.enabled: false` on existing instances
+until you migrate them. Argo CD applies the Dogu Operator Component in sync wave 1 after the probe.
+Leave the webhook's `/webhooks/0/clientConfig/caBundle` to the CA injector.
+
+To enable k8tz without cert-manager managing its certificate, set
 `k8tz.webhook.certManager.enabled: false` and supply `crtPEM`, `keyPEM` and `caBundle` under
 `k8tz.webhook` via `--set-file`. The certificate must cover `<release>.<k8tz-namespace>.svc`.
 Keep the private key out of Git and restrict access to Helm release Secrets. You manage renewal in this mode.
 
 ### Upgrading an existing instance
 
-Keep the Dogu Operator enabled. Copy `data.timezone` from `k8s-dogu-operator-manager-config` to `global.timezone`.
+To activate k8tz, set `k8tz.enabled: true` and copy `data.timezone` from `k8s-dogu-operator-manager-config` to `global.timezone`.
 Remove the old `timezone` key from `components.k8s-dogu-operator.valuesObject.global` or the ConfigMap referenced by
 `valuesConfigRef`. Pass the complete updated values file to Helm so it does not reuse a stale override.
 

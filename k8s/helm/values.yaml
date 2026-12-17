@@ -9,8 +9,9 @@ global:
 skipPreconditionValidation: true
 loadbalancer-annotations: {}
 use-lop-idp: false
-k8tz:
-  enabled: false
+# Omit enabled to install k8tz on new instances and preserve activation on upgrades.
+# Set enabled explicitly to migrate an existing instance or opt out.
+k8tz: {}
 k8s-component-operator:
   enabled: true
   manager:

@@ -34,19 +34,43 @@ reject --set k8tz.enabled=null
 reject --set k8tz.enabled=true --set "$legacy"
 reject --set k8tz.enabled=true,k8tz.global.timezone=America/Phoenix
 reject --set k8tz.enabled=true,components.k8s-dogu-operator.valuesConfigRef.name=overrides
+reject --set components.k8s-dogu-operator.deployNamespace=elsewhere
 reject --set k8tz.enabled=true --set-string k8tz.webhook.certManager.enabled=false
 reject --set k8tz.enabled=true,k8tz.webhook.certManager.enabled=false,k8tz.webhook.crtPEM=cert
 reject --set k8tz.enabled=true,k8tz.webhook.keyPEM=key
 
-render --set k8tz.enabled=true > "$tmp/first"
-render --set k8tz.enabled=true > "$tmp/second"
+render > "$tmp/first"
+render > "$tmp/second"
 cmp "$tmp/first" "$tmp/second"
 yq -e "$operator | .global.timezone == \"Europe/Berlin\"" "$tmp/first" > /dev/null
+probe=$(yq -e 'select(.kind == "ConfigMap" and .metadata.name == "core-k8tz-probe") | .data."probe.sh"' "$tmp/first")
+grep -q -- '--dry-run=server' <<< "$probe"
+checksum=$(printf '%s' "$probe" | sha256sum | cut -d ' ' -f1)
+yq -e "$operator | (.timezoneProbe.configMap == \"core-k8tz-probe\" and .timezoneProbe.sha256 == \"$checksum\")" "$tmp/first" > /dev/null
+yq -e 'select(.kind == "MutatingWebhookConfiguration") | .webhooks[0].failurePolicy == "Ignore"' "$tmp/first" > /dev/null
+yq -e 'select(.kind == "Job" and .metadata.name == "core-k8tz-tls") | .metadata.annotations."helm.sh/hook" == null' "$tmp/first" > /dev/null
+if grep -qE '^kind: (Certificate|Issuer)$' "$tmp/first"; then
+  echo 'Initial install cannot require cert-manager APIs before Core installs them' >&2
+  exit 1
+fi
 grep -q 'name: wait-for-k8tz' "$tmp/first"
 yq -e 'select(.kind == "Component" and .metadata.name == "k8s-dogu-operator") | .metadata.annotations."argocd.argoproj.io/sync-wave" == "1"' "$tmp/first" > /dev/null
-yq -e 'select(.kind == "Issuer") | .metadata.name == "core-k8tz-selfsigned"' "$tmp/first" > /dev/null
-yq -e 'select(.kind == "Certificate") | (.spec.issuerRef.name == "core-k8tz-selfsigned" and .spec.dnsNames[0] == "core.k8tz.svc")' "$tmp/first" > /dev/null
 yq -e 'select(.kind == "MutatingWebhookConfiguration") | .metadata.annotations."cert-manager.io/inject-ca-from" == "k8tz/core-k8tz-tls"' "$tmp/first" > /dev/null
+
+render --api-versions cert-manager.io/v1/Certificate --api-versions cert-manager.io/v1/Issuer > "$tmp/managed"
+yq -e 'select(.kind == "Issuer") | .metadata.name == "core-k8tz-selfsigned"' "$tmp/managed" > /dev/null
+yq -e 'select(.kind == "Certificate") | (.spec.issuerRef.name == "core-k8tz-selfsigned" and .spec.dnsNames[0] == "core.k8tz.svc")' "$tmp/managed" > /dev/null
+if grep -q 'name: issue-certificate' "$tmp/managed"; then
+  echo 'Core must manage the certificate directly when cert-manager APIs are available' >&2
+  exit 1
+fi
+
+render --set k8tz.enabled=false > "$tmp/off"
+render --is-upgrade > "$tmp/legacy"
+if grep -Eq 'charts/k8tz/|wait-for-k8tz|timezoneProbe|core-k8tz-' "$tmp/off" "$tmp/legacy"; then
+  echo 'Explicit opt-out and legacy upgrade must omit all k8tz resources' >&2
+  exit 1
+fi
 
 render --is-upgrade --set k8tz.enabled=true,components.k8s-dogu-operator.disabled=true > "$tmp/staged"
 grep -q 'name: wait-for-k8tz' "$tmp/staged"

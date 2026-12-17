@@ -131,15 +131,15 @@ be rendered as text output into the generated YAML.
 */}}
 {{- define "ecosystem-core.effectiveComponents" -}}
 {{- $comps := deepCopy .Values.components -}}
-{{- if .Subcharts.k8tz -}}
-  {{- if not (eq .Subcharts.k8tz.Values.enabled true) -}}
-    {{- fail "Set k8tz.enabled to a boolean to enable or disable k8tz." -}}
-  {{- end -}}
+{{- if and .Subcharts.k8tz (include "k8tz.enabled" .Subcharts.k8tz) -}}
   {{- $timezone := include "k8tz.timezone" . -}}
   {{- if ne (include "k8tz.timezone" .Subcharts.k8tz) $timezone -}}
     {{- fail "Set the instance timezone with global.timezone, not k8tz.global.timezone." -}}
   {{- end -}}
   {{- $doguOp := index $comps "k8s-dogu-operator" -}}
+  {{- if and (not $doguOp.disabled) $doguOp.deployNamespace (ne $doguOp.deployNamespace .Release.Namespace) -}}
+    {{- fail "With k8tz enabled, deploy the Dogu Operator in the Core release namespace." -}}
+  {{- end -}}
   {{- $values := $doguOp.valuesObject | default dict -}}
   {{- $global := $values.global | default dict -}}
   {{- if and (hasKey $global "timezone") (ne ($global.timezone | default "UTC") $timezone) -}}
@@ -148,6 +148,9 @@ be rendered as text output into the generated YAML.
   {{- if and $doguOp.valuesConfigRef (not (hasKey $global "timezone")) (not .Values.global.timezone) -}}
     {{- fail "Dogu Operator uses valuesConfigRef; set global.timezone to the current instance timezone before enabling k8tz." -}}
   {{- end -}}
+  {{- $image := printf "%s/%s:%s" .Values.cleanup.image.registry .Values.cleanup.image.repository .Values.cleanup.image.tag -}}
+  {{- $checksum := .Files.Get "files/probe.sh" | trim | sha256sum -}}
+  {{- $_ := set $values "timezoneProbe" (dict "configMap" (printf "%s-k8tz-probe" .Release.Name) "image" $image "sha256" $checksum) -}}
   {{- $_ := set $doguOp "valuesObject" (mergeOverwrite $values (dict "global" (dict "timezone" $timezone))) -}}
 {{- end -}}
 {{- if index .Values "use-lop-idp" -}}
@@ -180,7 +183,7 @@ apiVersion: k8s.cloudogu.com/v1
 kind: Component
 metadata:
   name: {{ $c.name | default $name }}
-  {{- if and (eq $name "k8s-dogu-operator") .root.Subcharts.k8tz }}
+  {{- if and (eq $name "k8s-dogu-operator") .root.Subcharts.k8tz (include "k8tz.enabled" .root.Subcharts.k8tz) }}
   annotations:
     argocd.argoproj.io/sync-wave: "1"
   {{- end }}

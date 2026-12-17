@@ -1,5 +1,17 @@
 {{- /* A staged bootstrap can enable k8tz on upgrade, before installing the Dogu Operator. */ -}}
-{{- $waitForK8tz := and .Subcharts.k8tz (or .Release.IsInstall (index .Values.components "k8s-dogu-operator").disabled) -}}
+{{- $enabled := and .Subcharts.k8tz (include "k8tz.enabled" .Subcharts.k8tz) -}}
+{{- $waitForK8tz := and $enabled (or .Release.IsInstall (index .Values.components "k8s-dogu-operator").disabled) -}}
+{{- if $enabled }}
+# The Dogu Operator runs the same check before installing its Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-k8tz-probe
+  namespace: {{ .Release.Namespace }}
+data:
+  probe.sh: |-
+    {{- .Files.Get "files/probe.sh" | trim | nindent 4 }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -97,39 +109,7 @@ spec:
           command: ["/bin/sh", "-ec"]
           args:
             - |
-              cat > /tmp/kubeconfig <<'EOF'
-              apiVersion: v1
-              kind: Config
-              clusters:
-                - name: local
-                  cluster:
-                    server: https://kubernetes.default.svc
-                    certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-              users:
-                - name: hook
-                  user:
-                    tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
-              contexts:
-                - name: local
-                  context:
-                    cluster: local
-                    user: hook
-              current-context: local
-              EOF
-              timezone='{.spec.containers[0].env[?(@.name=="TZ")].value}'
-              zoneinfo='{.spec.containers[0].volumeMounts[?(@.mountPath=="/usr/share/zoneinfo")].mountPath}'
-              for attempt in $(seq 1 30); do
-                injection=$(kubectl --kubeconfig=/tmp/kubeconfig --namespace "$NAMESPACE" --request-timeout=3s run "${HOSTNAME}-k8tz-probe" \
-                  --image="$PROBE_IMAGE" --restart=Never --labels=dogu.name=k8tz-bootstrap-probe \
-                  --dry-run=server -o "jsonpath=$timezone:$zoneinfo") || injection=''
-                if [ "$injection" = "$EXPECTED_TIMEZONE:/usr/share/zoneinfo" ]; then
-                  echo 'k8tz injected the configured timezone and zoneinfo into the probe'
-                  exit 0
-                fi
-                sleep 2
-              done
-              echo 'k8tz did not inject the configured timezone and zoneinfo before the timeout' >&2
-              exit 1
+              {{- .Files.Get "files/probe.sh" | nindent 14 }}
           env:
             - name: NAMESPACE
               valueFrom:

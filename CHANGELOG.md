@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- [#102] Optional k8tz dependency for applying the instance timezone to newly created Dogu Pods.
+- [#102] Enable k8tz on new Helm installations and check timezone injection during setup. Existing installations without k8tz opt in with `k8tz.enabled: true`.
 
 ## [v4.11.1] - 2026-12-04
 ### Changed

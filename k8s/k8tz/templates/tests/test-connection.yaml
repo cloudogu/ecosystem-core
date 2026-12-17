@@ -1,3 +1,4 @@
+{{- if include "k8tz.enabled" . }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -13,3 +14,4 @@ spec:
       image: curlimages/curl:7.78.0
       args: ['--insecure', 'https://{{ include "k8tz.serviceName" . }}:{{ .Values.service.port }}/health']
   restartPolicy: Never
+{{- end }}

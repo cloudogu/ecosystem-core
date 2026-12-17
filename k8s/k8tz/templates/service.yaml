@@ -1,3 +1,4 @@
+{{- if include "k8tz.enabled" . }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -14,3 +15,4 @@ spec:
       name: https
   selector:
     {{- include "k8tz.selectorLabels" . | nindent 4 }}
+{{- end }}

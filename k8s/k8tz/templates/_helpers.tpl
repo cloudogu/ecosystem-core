@@ -14,6 +14,27 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/* Helm does not persist defaults. Decide once per render so all templates agree, even
+     during an upgrade that restores a missing probe ConfigMap or webhook. */}}
+{{- define "k8tz.enabled" -}}
+{{- if not (hasKey . "k8tzActive") -}}
+  {{- $active := .Release.IsInstall -}}
+  {{- if hasKey .Values "enabled" -}}
+    {{- if not (kindIs "bool" .Values.enabled) -}}
+      {{- fail "Set k8tz.enabled to a boolean or omit it." -}}
+    {{- end -}}
+    {{- $active = .Values.enabled -}}
+  {{- else if .Release.IsUpgrade -}}
+    {{- $probe := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-k8tz-probe" .Release.Name) -}}
+    {{- $existing := or $probe (lookup "admissionregistration.k8s.io/v1" "MutatingWebhookConfiguration" "" (include "k8tz.fullname" .)) -}}
+    {{- $annotations := ($existing.metadata | default dict).annotations | default dict -}}
+    {{- $active = and (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) -}}
+  {{- end -}}
+  {{- $_ := set . "k8tzActive" $active -}}
+{{- end -}}
+{{- if .k8tzActive }}true{{ end -}}
+{{- end -}}
+
 {{/* Modified by Cloudogu: share the instance timezone default with the Dogu Operator. */}}
 {{- define "k8tz.timezone" -}}
 {{- get (.Values.global | default dict) "timezone" | default "Europe/Berlin" -}}
