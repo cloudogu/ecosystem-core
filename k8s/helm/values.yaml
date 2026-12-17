@@ -9,6 +9,8 @@ global:
 skipPreconditionValidation: true
 loadbalancer-annotations: {}
 use-lop-idp: false
+k8tz:
+  enabled: false
 k8s-component-operator:
   enabled: true
   manager:

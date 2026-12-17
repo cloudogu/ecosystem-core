@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- [#102] Optional k8tz dependency for applying the instance timezone to newly created Dogu Pods.
 
 ## [v4.11.1] - 2026-12-04
 ### Changed

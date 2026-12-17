@@ -13,6 +13,14 @@ Die Konfiguration erfolgt über die Datei `values.yaml`.
 | `loadbalancer-annotations`   | `object`  | Schreibt die übergebenen Key-Value Pairs als Annotation in den LoadBalancer-Service des Ecosystems.                                          |
 | `use-lop-idp`                | `boolean` | Aktiviert den LOP-IDP-Stack. Standard: `false`. Siehe [LOP-IDP-Stack](#lop-idp-stack-use-lop-idp).                                          |
 
+## Dogu-Zeitzone (`k8tz`)
+
+Mit `k8tz.enabled: true` erhalten neu erstellte Pods mit dem Label `dogu.name` im Namespace des Releases die Zeitzonendateien. `global.timezone` setzt die IANA-Zeitzone der Instanz (Standard bei aktiviertem k8tz: `Europe/Berlin`). Derselbe Wert konfiguriert `TZ` im Dogu-Operator-Release.
+
+Vor der Aktivierung in einer bestehenden Instanz die bisher wirksame Zeitzone nach `global.timezone` übernehmen. Den alten Zeitzonenschlüssel aus `components.k8s-dogu-operator.valuesObject.global` oder der über `valuesConfigRef` referenzierten ConfigMap entfernen. Andere Overrides bleiben erhalten.
+
+Vor dem Erstellen oder Neuerstellen von Dogus auf das bereite k8tz-Deployment warten. Nach der Aktivierung oder einer Zeitzonenänderung bestehende Pods neu erstellen. Ist der Webhook unerreichbar, starten neue Pods ohne injizierte Zeitzonendateien. Solche Pods nach der Wiederherstellung neu erstellen. Sowohl der Controller als auch der injizierte Init-Container benötigen Zugriff auf `k8tz.image.repository`.
+
 ## Component-Operator-Konfiguration (`k8s-component-operator`)
 
 Der **Component Operator** verwaltet die Installation und das Lifecycle-Management der Komponenten.

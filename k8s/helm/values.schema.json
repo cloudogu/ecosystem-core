@@ -52,7 +52,13 @@
     }
   },
   "properties": {
-    "global": { "type": "object" },
+    "global": {
+      "type": "object",
+      "properties": {
+        "timezone": { "type": "string", "minLength": 1 }
+      }
+    },
+    "k8tz": { "type": "object" },
     "skipPreconditionValidation": {
       "type": "boolean",
       "description": "Skip validation of preconditions. This is useful for local development or in ArgoCD contexts. Default: false."

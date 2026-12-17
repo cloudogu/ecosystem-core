@@ -1,0 +1,54 @@
+{{- $fqdn := printf "%s.%s.svc" (include "k8tz.serviceName" .) (include "k8tz.namespace" .) }}
+{{- $ca := genSelfSignedCert $fqdn (list) (list $fqdn) 5114 }}
+{{- if (not .Values.webhook.certManager.enabled) -}}
+apiVersion: v1
+data:
+  tls.crt: {{ ternary (b64enc (trim $ca.Cert)) (b64enc (trim .Values.webhook.crtPEM)) (empty .Values.webhook.crtPEM) }}
+  tls.key: {{ ternary (b64enc (trim $ca.Key)) (b64enc (trim .Values.webhook.keyPEM)) (empty .Values.webhook.keyPEM) }}
+kind: Secret
+metadata:
+  namespace: {{ include "k8tz.namespace" . }}
+  creationTimestamp: null
+  name: {{ include "k8tz.fullname" . }}-tls
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "k8tz.fullname" . }}
+  {{- if .Values.webhook.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ include "k8tz.namespace" . }}/{{ include "k8tz.fullname" . }}-tls
+  {{- end }}
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+webhooks:
+  - name: admission-controller.k8tz.io
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: In
+        values: [{{ .Release.Namespace | quote }}]
+    objectSelector:
+      matchExpressions:
+      - key: dogu.name
+        operator: Exists
+    sideEffects: None
+    failurePolicy: Ignore
+    admissionReviewVersions: ["v1", "v1beta1"]
+    clientConfig:
+      service:
+        name: {{ include "k8tz.serviceName" . }}
+        namespace: {{ include "k8tz.namespace" . }}
+        path: "/"
+        port: {{ .Values.service.port }}
+      {{- if (not .Values.webhook.certManager.enabled) }}
+      caBundle: {{ ternary (b64enc (trim $ca.Cert)) (b64enc (trim .Values.webhook.caBundle)) (empty .Values.webhook.caBundle) }}
+      {{- end }}
+    rules:
+      - operations: [ "CREATE" ]
+        apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]

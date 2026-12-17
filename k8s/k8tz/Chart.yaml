@@ -1,0 +1,25 @@
+annotations:
+  artifacthub.io/changes: |
+    - kind: "changed"
+      description: "update tzdata package to 2026f"
+  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: "source"
+      url: "https://github.com/k8tz/k8tz"
+apiVersion: v2
+appVersion: 0.22.0
+description: Kubernetes admission controller to inject timezones into Pods and CronJobs
+home: http://k8tz.io
+icon: https://github.com/k8tz/k8tz/raw/master/assets/k8tz-icon-transparent.png
+keywords:
+- timezone
+- timezones
+- admission
+- controller
+- tzdata
+- tzdb
+name: k8tz
+sources:
+- https://github.com/k8tz/k8tz
+version: 0.22.0+ces.1

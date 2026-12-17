@@ -131,6 +131,19 @@ be rendered as text output into the generated YAML.
 */}}
 {{- define "ecosystem-core.effectiveComponents" -}}
 {{- $comps := deepCopy .Values.components -}}
+{{- if .Values.k8tz.enabled -}}
+  {{- $doguOp := index $comps "k8s-dogu-operator" -}}
+  {{- $values := $doguOp.valuesObject | default dict -}}
+  {{- $global := $values.global | default dict -}}
+  {{- $timezone := .Values.global.timezone | default "Europe/Berlin" -}}
+  {{- if and (hasKey $global "timezone") (ne ($global.timezone | default "UTC") $timezone) -}}
+    {{- fail "Move the existing Dogu Operator timezone override to global.timezone before enabling k8tz." -}}
+  {{- end -}}
+  {{- if and $doguOp.valuesConfigRef (not (hasKey $global "timezone")) (not .Values.global.timezone) -}}
+    {{- fail "Dogu Operator uses valuesConfigRef; set global.timezone to the current instance timezone before enabling k8tz." -}}
+  {{- end -}}
+  {{- $_ := set $doguOp "valuesObject" (mergeOverwrite $values (dict "global" (dict "timezone" $timezone))) -}}
+{{- end -}}
 {{- if index .Values "use-lop-idp" -}}
   {{- $_authReg := set (index $comps "k8s-auth-registration-crd") "disabled" false -}}
   {{- $_lopidp := set (index $comps "lop-idp") "disabled" false -}}
