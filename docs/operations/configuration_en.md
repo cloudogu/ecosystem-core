@@ -20,7 +20,9 @@ Set `k8tz.enabled: true` to inject zoneinfo into newly created Pods with the `do
 
 Before enabling k8tz on an existing installation, copy the current effective timezone to `global.timezone`. Remove the old timezone key from `components.k8s-dogu-operator.valuesObject.global` or the ConfigMap referenced by `valuesConfigRef`, and keep any unrelated overrides.
 
-Wait for the k8tz Deployment to become ready before creating or recreating Dogus. Recreate existing Pods after enabling k8tz or changing the timezone. If the webhook is unreachable, new Pods can still start without timezone injection. Recreate those Pods once k8tz is ready again. Both the controller and the injected init container need access to the configured `k8tz.image.repository`.
+During a fresh Helm install with k8tz enabled, `ecosystem-core` waits until the webhook injects zoneinfo into a server-side dry-run probe. Apply the first blueprint only after Helm succeeds. Helm upgrades do not run this probe. After enabling k8tz or changing the timezone, wait for the k8tz Deployment to become ready before recreating existing Dogu Pods.
+
+If the webhook is unreachable, new Pods can still start without timezone injection. Recreate those Pods once k8tz is ready again. Both the controller and the injected init container need access to the configured `k8tz.image.repository`.
 
 ## Component Operator Configuration (`k8s-component-operator`)
 

@@ -1,3 +1,4 @@
+{{- $waitForK8tz := and .Release.IsInstall .Values.k8tz.enabled -}}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -32,6 +33,11 @@ rules:
   - apiGroups: [ "" ]
     resources: [ "services"]
     verbs: [ "get" ]
+  {{- if $waitForK8tz }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -82,6 +88,52 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: {{ .Release.Name }}-default-config
+      {{- if $waitForK8tz }}
+      {{- $image := printf "%s/%s:%s" .Values.cleanup.image.registry .Values.cleanup.image.repository .Values.cleanup.image.tag }}
+      initContainers:
+        - name: wait-for-k8tz
+          image: {{ $image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cat > /tmp/kubeconfig <<'EOF'
+              apiVersion: v1
+              kind: Config
+              clusters:
+                - name: local
+                  cluster:
+                    server: https://kubernetes.default.svc
+                    certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+              users:
+                - name: hook
+                  user:
+                    tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+              contexts:
+                - name: local
+                  context:
+                    cluster: local
+                    user: hook
+              current-context: local
+              EOF
+              for attempt in $(seq 1 30); do
+                mounts=$(kubectl --kubeconfig=/tmp/kubeconfig --namespace "$NAMESPACE" --request-timeout=3s run "${HOSTNAME}-k8tz-probe" \
+                  --image="$PROBE_IMAGE" --restart=Never --labels=dogu.name=k8tz-bootstrap-probe \
+                  --dry-run=server -o 'jsonpath={.spec.containers[0].volumeMounts[*].mountPath}') || mounts=''
+                case " $mounts " in
+                  *' /usr/share/zoneinfo '*) echo 'k8tz injected zoneinfo into the probe'; exit 0 ;;
+                esac
+                sleep 2
+              done
+              echo 'k8tz did not inject zoneinfo into the probe before the timeout' >&2
+              exit 1
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PROBE_IMAGE
+              value: {{ $image | quote }}
+      {{- end }}
       containers:
         - name: postrun
           image: "{{ .Values.defaultConfig.image.registry }}/{{ .Values.defaultConfig.image.repository }}:{{ .Values.defaultConfig.image.tag }}"

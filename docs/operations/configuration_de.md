@@ -19,7 +19,9 @@ Mit `k8tz.enabled: true` erhalten neu erstellte Pods mit dem Label `dogu.name` i
 
 Vor der Aktivierung in einer bestehenden Instanz die bisher wirksame Zeitzone nach `global.timezone` übernehmen. Den alten Zeitzonenschlüssel aus `components.k8s-dogu-operator.valuesObject.global` oder der über `valuesConfigRef` referenzierten ConfigMap entfernen. Andere Overrides bleiben erhalten.
 
-Vor dem Erstellen oder Neuerstellen von Dogus auf das bereite k8tz-Deployment warten. Nach der Aktivierung oder einer Zeitzonenänderung bestehende Pods neu erstellen. Ist der Webhook unerreichbar, starten neue Pods ohne injizierte Zeitzonendateien. Solche Pods nach der Wiederherstellung neu erstellen. Sowohl der Controller als auch der injizierte Init-Container benötigen Zugriff auf `k8tz.image.repository`.
+Bei einer Helm-Erstinstallation mit aktivem k8tz wartet `ecosystem-core`, bis der Webhook in einer serverseitigen Probe tatsächlich die Zonendateien einbindet. Den ersten Blueprint erst nach erfolgreichem Helm-Abschluss anwenden. Bei einem Upgrade wartet Helm über diese Prüfung nicht auf k8tz. Vor dem Neuerstellen von Dogus nach einer Aktivierung oder Zeitzonenänderung auf das bereite k8tz-Deployment warten.
+
+Ist der Webhook unerreichbar, starten neue Pods ohne injizierte Zeitzonendateien. Solche Pods nach der Wiederherstellung neu erstellen. Sowohl der Controller als auch der injizierte Init-Container benötigen Zugriff auf `k8tz.image.repository`.
 
 ## Component-Operator-Konfiguration (`k8s-component-operator`)
 
