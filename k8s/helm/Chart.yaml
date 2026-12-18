@@ -28,3 +28,7 @@ dependencies:
     version: "2.19.0"
     repository: "https://fluxcd-community.github.io/helm-charts"
     condition: flux.enabled
+  - name: k8tz
+    version: "0.22.0+ces.1"
+    repository: "file://../k8tz"
+    condition: k8tz.enabled

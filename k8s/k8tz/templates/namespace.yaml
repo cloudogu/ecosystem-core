@@ -1,0 +1,10 @@
+{{/* Modified by Cloudogu: only create the namespace when Core enables k8tz. */}}
+{{- if and (include "k8tz.enabled" .) .Values.namespace .Values.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.namespace }}
+  labels:
+    k8tz.io/controller-namespace: "true"
+    {{- include "k8tz.labels" . | nindent 4 }}
+{{- end }}

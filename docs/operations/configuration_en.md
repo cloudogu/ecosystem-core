@@ -14,6 +14,66 @@ Configuration is done via the `values.yaml` file.
 | `loadbalancer-annotations`   | `object`  | Writes the provided key value pairs in the annotations of the loadbalancer service of the Ecosystems.                      |
 | `use-lop-idp`                | `boolean` | Enables the LOP-IDP stack. Default: `false`. See [LOP-IDP stack](#lop-idp-stack-use-lop-idp).                             |
 
+## Dogu timezone (`k8tz`)
+
+New installations leave k8tz disabled until Core pins a compatible Dogu Operator. Helm upgrades preserve the
+current activation state. To opt in, use Kubernetes 1.30 or newer and set `components.k8s-dogu-operator.version`
+to a build with both the `timezoneProbe` hook and the V3 Pod annotation. Releases through `3.40.1`, including
+the current default, lack both. Installing these versions in a separate step does not fix V3 coverage.
+
+In the Core release namespace the webhook matches new Pods with the V2 `dogu.name` label or the V3
+`k8s.cloudogu.com/dogu-pod: "true"` annotation. A Pod with both matches only once. After selecting a compatible
+operator, enable k8tz and set the IANA timezone for both k8tz and the operator (default: `Europe/Berlin`):
+
+```yaml
+k8tz:
+  enabled: true
+global:
+  timezone: America/Phoenix
+```
+
+### TLS and first installation
+
+The Component Operator installs cert-manager. If the certificate APIs are missing when Helm renders Core,
+a Job in the k8tz namespace waits for them and creates the `Issuer` and `Certificate`. Helm manages them
+directly on the next upgrade. By default, cert-manager uses a self-signed issuer and its CA injector configures
+the webhook. To use an existing issuer, set `k8tz.webhook.certManager.issuerRef`.
+
+Install the Dogu Operator in the Core release namespace. Its pre-install hook checks V2 and V3 Pods separately
+using server-side dry runs. Both must return the configured `TZ` and the `/usr/share/zoneinfo` mount. If the
+Component Operator retries an interrupted installation as an upgrade, the check runs again while the Dogu Operator
+Deployment is missing. Core also checks admission before completing the installation. Wait for the operator before
+applying the first blueprint.
+
+Argo CD renders Core as a new installation on every sync. Set `k8tz.enabled: true` explicitly to keep it enabled.
+Argo CD applies the Dogu Operator Component in sync wave 1 after the probe.
+Leave the webhook's `/webhooks/0/clientConfig/caBundle` to the CA injector.
+
+To enable k8tz without cert-manager managing its certificate, set
+`k8tz.webhook.certManager.enabled: false` and supply `crtPEM`, `keyPEM` and `caBundle` under
+`k8tz.webhook` via `--set-file`. The certificate must cover `<release>.<k8tz-namespace>.svc`.
+Keep the private key out of Git and restrict access to Helm release Secrets. You manage renewal in this mode.
+
+### Upgrading an existing instance
+
+The Dogu Operator needs `k8s-dogu-operator-crd` 3.8.0 or newer within 3.x for V3 `status.descriptor`.
+If `--reuse-values` retains an older version, set `components.k8s-dogu-operator-crd.version` to `3.8.0` explicitly.
+
+To activate k8tz, set `k8tz.enabled: true` and copy `data.timezone` from `k8s-dogu-operator-manager-config` to `global.timezone`.
+Remove the old `timezone` key from `components.k8s-dogu-operator.valuesObject.global` or the ConfigMap referenced by
+`valuesConfigRef`. Pass the complete updated values file to Helm so it does not reuse a stale override.
+
+If you later disable k8tz, keep `global.timezone` set. Core still passes it to the Dogu Operator for V2 `TZ`,
+but new Pods no longer receive zone files from k8tz. Without `global.timezone`, existing operator overrides still apply.
+
+Normal Helm upgrades skip the probe. After enabling k8tz or changing the timezone, wait for the k8tz rollout and
+verify that the operator ConfigMap shows the requested timezone. Then recreate Dogu Pods. Restarting a container
+in place does not run admission. If the webhook is down, Pods can still start; recreate them after recovery.
+Both the controller and the injected init container need access to `k8tz.image.repository`.
+
+V2 Pods can contain two `TZ` entries with the same effective value. Kubernetes may warn or reject server-side
+apply of the entire admitted Pod. Recreate Pods through their owning workload instead.
+
 ## Component Operator Configuration (`k8s-component-operator`)
 
 The **Component Operator** manages the installation and lifecycle management of the components.

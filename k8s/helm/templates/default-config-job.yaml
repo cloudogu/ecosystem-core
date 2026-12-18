@@ -1,3 +1,17 @@
+{{- /* A staged bootstrap can enable k8tz on upgrade, before installing the Dogu Operator. */ -}}
+{{- $enabled := and .Subcharts.k8tz (include "k8tz.enabled" .Subcharts.k8tz) -}}
+{{- $waitForK8tz := and $enabled (or .Release.IsInstall (index .Values.components "k8s-dogu-operator").disabled) -}}
+{{- if $enabled }}
+# The Dogu Operator runs the same check before installing its Deployment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "k8tz.probeName" . }}
+  namespace: {{ .Release.Namespace }}
+data:
+  probe.sh: |-
+    {{- .Files.Get "files/probe.sh" | trim | nindent 4 }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -32,6 +46,11 @@ rules:
   - apiGroups: [ "" ]
     resources: [ "services"]
     verbs: [ "get" ]
+  {{- if $waitForK8tz }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -82,6 +101,25 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: {{ .Release.Name }}-default-config
+      {{- if $waitForK8tz }}
+      {{- $image := include "ecosystem-core.kubectlImage" . }}
+      initContainers:
+        - name: wait-for-k8tz
+          image: {{ $image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              {{- .Files.Get "files/probe.sh" | nindent 14 }}
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PROBE_IMAGE
+              value: {{ $image | quote }}
+            - name: EXPECTED_TIMEZONE
+              value: {{ include "k8tz.timezone" . | quote }}
+      {{- end }}
       containers:
         - name: postrun
           image: "{{ .Values.defaultConfig.image.registry }}/{{ .Values.defaultConfig.image.repository }}:{{ .Values.defaultConfig.image.tag }}"

@@ -1,0 +1,19 @@
+{{/* Modified by Cloudogu: only create the Service when Core enables k8tz. */}}
+{{- if include "k8tz.enabled" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "k8tz.serviceName" . }}
+  namespace: {{ include "k8tz.namespace" . }}
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: https
+      protocol: TCP
+      name: https
+  selector:
+    {{- include "k8tz.selectorLabels" . | nindent 4 }}
+{{- end }}

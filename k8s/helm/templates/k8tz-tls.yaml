@@ -1,0 +1,86 @@
+{{- $chart := .Subcharts.k8tz -}}
+{{- if and $chart (include "k8tz.enabled" $chart) $chart.Values.webhook.certManager.enabled -}}
+{{- if include "k8tz.certificateAPIs" $chart -}}
+{{ include "k8tz.certificates" $chart }}
+{{- else -}}
+{{/* Helm validates the entire release before the Component Operator can install cert-manager.
+     A normal Job can run during --wait, unlike a post-install hook. The Service owns the
+     initial objects for cleanup until the next Helm upgrade manages them directly. */}}
+{{- $namespace := include "k8tz.namespace" $chart -}}
+{{- $name := include "k8tz.fullname" $chart -}}
+{{- $service := include "k8tz.serviceName" $chart -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames: [{{ $service | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"{{ if not $chart.Values.webhook.certManager.issuerRef }}, "issuers"{{ end }}]
+    verbs: ["create"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    resourceNames: ["{{ $name }}-tls"]
+    verbs: ["patch"]
+  {{- if not $chart.Values.webhook.certManager.issuerRef }}
+  - apiGroups: ["cert-manager.io"]
+    resources: ["issuers"]
+    resourceNames: ["{{ $name }}-selfsigned"]
+    verbs: ["patch"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-tls
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}-tls
+    namespace: {{ $namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+spec:
+  activeDeadlineSeconds: 270
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}-tls
+      {{- with $chart.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: issue-certificate
+          image: {{ include "ecosystem-core.kubectlImage" . | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              uid=$(kubectl get service {{ $service }} -o jsonpath='{.metadata.uid}')
+              sed "s/uid: SERVICE_UID/uid: $uid/" > /tmp/tls.yaml <<'EOF'
+              {{- include "k8tz.certificates" $chart | nindent 14 }}
+              EOF
+              until kubectl --namespace {{ $namespace | quote }} apply --server-side --validate=false -f /tmp/tls.yaml; do
+                echo 'Waiting for cert-manager to accept the k8tz certificate'
+                sleep 3
+              done
+{{- end }}
+{{- end }}

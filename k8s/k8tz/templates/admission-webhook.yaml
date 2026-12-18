@@ -1,0 +1,65 @@
+{{/* Modified by Cloudogu: stable TLS and fail-open admission only for CES Dogu Pods. */}}
+{{- if include "k8tz.enabled" . -}}
+{{- if not (semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version) -}}
+  {{- fail "k8tz requires Kubernetes 1.30 or newer for webhook matchConditions." -}}
+{{- end -}}
+{{- $tls := .Values.webhook -}}
+{{- if $tls.certManager.enabled -}}
+  {{- if or $tls.crtPEM $tls.keyPEM $tls.caBundle -}}
+    {{- fail "Disable k8tz.webhook.certManager.enabled when supplying PEM values." -}}
+  {{- end -}}
+{{- else -}}
+apiVersion: v1
+data:
+  tls.crt: {{ required "k8tz.webhook.crtPEM is required without cert-manager" (trim $tls.crtPEM) | b64enc }}
+  tls.key: {{ required "k8tz.webhook.keyPEM is required without cert-manager" (trim $tls.keyPEM) | b64enc }}
+kind: Secret
+type: kubernetes.io/tls
+metadata:
+  namespace: {{ include "k8tz.namespace" . }}
+  name: {{ include "k8tz.fullname" . }}-tls
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "k8tz.fullname" . }}
+  {{- if $tls.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ include "k8tz.namespace" . }}/{{ include "k8tz.fullname" . }}-tls
+  {{- end }}
+  labels:
+    {{- include "k8tz.labels" . | nindent 4 }}
+webhooks:
+  - name: admission-controller.k8tz.io
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: In
+        values: [{{ .Release.Namespace | quote }}]
+    matchConditions:
+      - name: dogu-pod
+        expression: >-
+          (has(object.metadata.labels) && 'dogu.name' in object.metadata.labels) ||
+          (has(object.metadata.annotations) && 'k8s.cloudogu.com/dogu-pod' in object.metadata.annotations &&
+           object.metadata.annotations['k8s.cloudogu.com/dogu-pod'] == 'true')
+    sideEffects: None
+    failurePolicy: Ignore
+    admissionReviewVersions: ["v1", "v1beta1"]
+    clientConfig:
+      service:
+        name: {{ include "k8tz.serviceName" . }}
+        namespace: {{ include "k8tz.namespace" . }}
+        path: "/"
+        port: {{ .Values.service.port }}
+      {{- if not $tls.certManager.enabled }}
+      caBundle: {{ required "k8tz.webhook.caBundle is required without cert-manager" (trim $tls.caBundle) | b64enc }}
+      {{- end }}
+    rules:
+      - operations: [ "CREATE" ]
+        apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+{{- end }}

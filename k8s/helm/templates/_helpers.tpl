@@ -124,21 +124,62 @@ Usage:
 {{- printf "\n" }}
 {{- end }}
 
+{{- define "ecosystem-core.kubectlImage" -}}
+{{- with .Values.cleanup.image -}}
+{{- printf "%s/%s:%s" (.registry | default "docker.io") (.repository | default "alpine/kubectl") .tag -}}
+{{- end -}}
+{{- end -}}
+
 {{/*
-Builds the effective components map by applying use-lop-idp overrides when the flag is set.
+Builds the effective components map with the k8tz and use-lop-idp overrides.
 The $_* assignments are required to suppress the return value of `set`, which would otherwise
 be rendered as text output into the generated YAML.
 */}}
 {{- define "ecosystem-core.effectiveComponents" -}}
 {{- $comps := deepCopy .Values.components -}}
+{{- $doguOp := index $comps "k8s-dogu-operator" -}}
+{{- $values := $doguOp.valuesObject | default dict -}}
+{{- $global := $values.global | default dict -}}
+{{- $timezone := get (.Values.global | default dict) "timezone" -}}
+{{- if and .Subcharts.k8tz (include "k8tz.enabled" .Subcharts.k8tz) -}}
+  {{- $timezone = include "k8tz.timezone" . -}}
+  {{- if ne (include "k8tz.timezone" .Subcharts.k8tz) $timezone -}}
+    {{- fail "Set the instance timezone with global.timezone, not k8tz.global.timezone." -}}
+  {{- end -}}
+  {{- $crd := index $comps "k8s-dogu-operator-crd" -}}
+  {{- $crdVersion := $crd.version | default "latest" -}}
+  {{- if and (not $crd.disabled) (or (eq $crdVersion "latest") (not (semverCompare ">=3.8.0-0 <4.0.0-0" $crdVersion))) -}}
+    {{- fail "k8tz requires components.k8s-dogu-operator-crd.version pinned to 3.8.0 or newer within 3.x for V3 status.descriptor." -}}
+  {{- end -}}
+  {{- if not $doguOp.disabled -}}
+    {{- $version := $doguOp.version | default "latest" -}}
+    {{- if or (eq $version "latest") (le ((semver $version).Compare (semver "3.40.1")) 0) -}}
+      {{- fail "k8tz requires components.k8s-dogu-operator.version pinned to a build with timezoneProbe and the V3 dogu-pod annotation. Releases through 3.40.1 lack both." -}}
+    {{- end -}}
+    {{- if and $doguOp.deployNamespace (ne $doguOp.deployNamespace .Release.Namespace) -}}
+      {{- fail "With k8tz enabled, deploy the Dogu Operator in the Core release namespace." -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if and $doguOp.valuesConfigRef (not (hasKey $global "timezone")) (not .Values.global.timezone) -}}
+    {{- fail "Dogu Operator uses valuesConfigRef; set global.timezone to the current instance timezone before enabling k8tz." -}}
+  {{- end -}}
+  {{- $image := include "ecosystem-core.kubectlImage" . -}}
+  {{- $checksum := .Files.Get "files/probe.sh" | trim | sha256sum -}}
+  {{- $_ := set $values "timezoneProbe" (dict "configMap" (include "k8tz.probeName" .) "image" $image "sha256" $checksum) -}}
+{{- end -}}
+{{- if $timezone -}}
+  {{- if and (hasKey $global "timezone") (ne ($global.timezone | default "UTC") $timezone) -}}
+    {{- fail "Move the existing Dogu Operator timezone override to global.timezone and remove the conflicting override." -}}
+  {{- end -}}
+  {{- $_ := set $doguOp "valuesObject" (mergeOverwrite $values (dict "global" (dict "timezone" $timezone))) -}}
+{{- end -}}
 {{- if index .Values "use-lop-idp" -}}
   {{- $_authReg := set (index $comps "k8s-auth-registration-crd") "disabled" false -}}
   {{- $_lopidp := set (index $comps "lop-idp") "disabled" false -}}
   {{- $_postfix := set (index $comps "postfix") "disabled" false -}}
 
-  {{- $doguOp := index $comps "k8s-dogu-operator" -}}
   {{- $doguOpPatch := dict "controllerManager" (dict "env" (dict "authRegistrationEnabled" true "disablePostfixDependencyCheck" true)) -}}
-  {{- $_doguOp := set $doguOp "valuesObject" (mergeOverwrite (index $doguOp "valuesObject" | default dict) $doguOpPatch) -}}
+  {{- $_doguOp := set $doguOp "valuesObject" (mergeOverwrite $values $doguOpPatch) -}}
 
   {{- $bpOp := index $comps "k8s-blueprint-operator" -}}
   {{- $bpOpPatch := dict "manager" (dict "env" (dict "authRegistrationEnabled" true "disablePostfixDependencyCheck" true)) -}}
@@ -161,6 +202,10 @@ apiVersion: k8s.cloudogu.com/v1
 kind: Component
 metadata:
   name: {{ $c.name | default $name }}
+  {{- if and (eq $name "k8s-dogu-operator") .root.Subcharts.k8tz (include "k8tz.enabled" .root.Subcharts.k8tz) }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  {{- end }}
 spec:
   name: {{ $c.name | default $name }}
   namespace: {{ $c.helmNamespace | default "k8s" }}
@@ -192,7 +237,7 @@ spec:
   {{- if eq $n "k8s-service-discovery" }}
     {{ include "ecosystem-core.renderServiceDiscovery" (dict "name" $n "component" $comp "root" $root) }}
   {{- else }}
-    {{ include "ecosystem-core.renderComponent" (dict "name" $n "component" $comp) }}
+    {{ include "ecosystem-core.renderComponent" (dict "name" $n "component" $comp "root" $root) }}
   {{- end }}
 ---
 {{- end }}

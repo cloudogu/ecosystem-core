@@ -68,6 +68,7 @@ node('docker') {
 
                                     stage("Lint helm") {
                                         make 'helm-lint'
+                                        make 'test-k8tz'
                                     }
                                 }
 
