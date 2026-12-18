@@ -137,8 +137,14 @@ be rendered as text output into the generated YAML.
     {{- fail "Set the instance timezone with global.timezone, not k8tz.global.timezone." -}}
   {{- end -}}
   {{- $doguOp := index $comps "k8s-dogu-operator" -}}
-  {{- if and (not $doguOp.disabled) $doguOp.deployNamespace (ne $doguOp.deployNamespace .Release.Namespace) -}}
-    {{- fail "With k8tz enabled, deploy the Dogu Operator in the Core release namespace." -}}
+  {{- if not $doguOp.disabled -}}
+    {{- $version := $doguOp.version | default "latest" -}}
+    {{- if or (eq $version "latest") (le ((semver $version).Compare (semver "3.40.1")) 0) -}}
+      {{- fail "k8tz requires components.k8s-dogu-operator.version pinned to a build with timezoneProbe and the V3 dogu-pod annotation. Releases through 3.40.1 lack both." -}}
+    {{- end -}}
+    {{- if and $doguOp.deployNamespace (ne $doguOp.deployNamespace .Release.Namespace) -}}
+      {{- fail "With k8tz enabled, deploy the Dogu Operator in the Core release namespace." -}}
+    {{- end -}}
   {{- end -}}
   {{- $values := $doguOp.valuesObject | default dict -}}
   {{- $global := $values.global | default dict -}}

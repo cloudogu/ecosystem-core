@@ -1,5 +1,8 @@
 {{/* Modified by Cloudogu: stable TLS and fail-open admission only for CES Dogu Pods. */}}
 {{- if include "k8tz.enabled" . -}}
+{{- if not (semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version) -}}
+  {{- fail "k8tz requires Kubernetes 1.30 or newer for webhook matchConditions." -}}
+{{- end -}}
 {{- $tls := .Values.webhook -}}
 {{- if $tls.certManager.enabled -}}
   {{- if or $tls.crtPEM $tls.keyPEM $tls.caBundle -}}
@@ -36,10 +39,12 @@ webhooks:
       - key: kubernetes.io/metadata.name
         operator: In
         values: [{{ .Release.Namespace | quote }}]
-    objectSelector:
-      matchExpressions:
-      - key: dogu.name
-        operator: Exists
+    matchConditions:
+      - name: dogu-pod
+        expression: >-
+          (has(object.metadata.labels) && 'dogu.name' in object.metadata.labels) ||
+          (has(object.metadata.annotations) && 'k8s.cloudogu.com/dogu-pod' in object.metadata.annotations &&
+           object.metadata.annotations['k8s.cloudogu.com/dogu-pod'] == 'true')
     sideEffects: None
     failurePolicy: Ignore
     admissionReviewVersions: ["v1", "v1beta1"]

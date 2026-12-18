@@ -6,7 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- [#102] Enable k8tz on new Helm installations and check timezone injection during setup. Existing installations without k8tz opt in with `k8tz.enabled: true`.
+- [#102] Add opt-in k8tz integration and check V2 and V3 timezone injection during setup. Requires Kubernetes 1.30+ and a Dogu Operator with `timezoneProbe` and the V3 Pod annotation.
+
+### Changed
+- [#102] Update `k8s-dogu-operator-crd` from 3.5.0 to 3.8.0 so the Dogu Operator can write `status.descriptor` for V3 Dogus.
 
 ## [v4.11.1] - 2026-12-04
 ### Changed

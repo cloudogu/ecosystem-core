@@ -18,7 +18,7 @@ limitations under the License.
      during an upgrade that restores a missing probe ConfigMap or webhook. */}}
 {{- define "k8tz.enabled" -}}
 {{- if not (hasKey . "k8tzActive") -}}
-  {{- $active := .Release.IsInstall -}}
+  {{- $active := false -}}
   {{- if hasKey .Values "enabled" -}}
     {{- if not (kindIs "bool" .Values.enabled) -}}
       {{- fail "Set k8tz.enabled to a boolean or omit it." -}}

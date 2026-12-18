@@ -4,9 +4,10 @@ set -euo pipefail
 chart=$1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+operatorOverride=()
 
 render() {
-  helm template core "$chart" --namespace ecosystem --api-versions k8s.cloudogu.com/v1/Component "$@"
+  helm template core "$chart" --namespace ecosystem --api-versions k8s.cloudogu.com/v1/Component "${operatorOverride[@]}" "$@"
 }
 
 reject() {
@@ -16,6 +17,21 @@ reject() {
   fi
   grep -qE 'k8tz|global\.timezone' "$tmp/error" || { cat "$tmp/error" >&2; exit 1; }
 }
+
+# Released operators through 3.40.1 ignore the probe and do not mark V3 Pods.
+for version in 3.39.2 3.40.1 3.40.1-local.1 latest; do
+  reject --set "k8tz.enabled=true,components.k8s-dogu-operator.version=$version"
+  grep -q 'timezoneProbe' "$tmp/error"
+done
+reject --is-upgrade --set k8tz.enabled=true,components.k8s-dogu-operator.version=3.40.1
+render > "$tmp/default"
+if grep -Eq 'charts/k8tz/|timezoneProbe' "$tmp/default"; then
+  echo 'Do not enable k8tz by default until the pinned Dogu Operator supports it' >&2
+  exit 1
+fi
+
+# Exercise the integration with a local prerelease until the operator is published.
+operatorOverride=(--set-string components.k8s-dogu-operator.version=3.40.2-local.63672)
 
 # --reuse-values replaces the parent defaults with those of the previous release.
 cp -R "$chart" "$tmp/upgrade"
@@ -34,17 +50,20 @@ reject --set k8tz.enabled=null
 reject --set k8tz.enabled=true --set "$legacy"
 reject --set k8tz.enabled=true,k8tz.global.timezone=America/Phoenix
 reject --set k8tz.enabled=true,components.k8s-dogu-operator.valuesConfigRef.name=overrides
-reject --set components.k8s-dogu-operator.deployNamespace=elsewhere
+reject --set k8tz.enabled=true,components.k8s-dogu-operator.deployNamespace=elsewhere
+reject --set k8tz.enabled=true --kube-version 1.29.0
 reject --set k8tz.enabled=true --set-string k8tz.webhook.certManager.enabled=false
 reject --set k8tz.enabled=true,k8tz.webhook.certManager.enabled=false,k8tz.webhook.crtPEM=cert
 reject --set k8tz.enabled=true,k8tz.webhook.keyPEM=key
 
-render > "$tmp/first"
-render > "$tmp/second"
+render --set k8tz.enabled=true > "$tmp/first"
+render --set k8tz.enabled=true > "$tmp/second"
 cmp "$tmp/first" "$tmp/second"
 yq -e "$operator | .global.timezone == \"Europe/Berlin\"" "$tmp/first" > /dev/null
 probe=$(yq -e 'select(.kind == "ConfigMap" and .metadata.name == "core-k8tz-probe") | .data."probe.sh"' "$tmp/first")
 grep -q -- '--dry-run=server' <<< "$probe"
+grep -qF -- '--labels=dogu.name=' <<< "$probe"
+grep -qF -- '--annotations=k8s.cloudogu.com/dogu-pod=true' <<< "$probe"
 checksum=$(printf '%s' "$probe" | sha256sum | cut -d ' ' -f1)
 yq -e "$operator | (.timezoneProbe.configMap == \"core-k8tz-probe\" and .timezoneProbe.sha256 == \"$checksum\")" "$tmp/first" > /dev/null
 yq -e 'select(.kind == "MutatingWebhookConfiguration") | .webhooks[0].failurePolicy == "Ignore"' "$tmp/first" > /dev/null
@@ -57,7 +76,7 @@ grep -q 'name: wait-for-k8tz' "$tmp/first"
 yq -e 'select(.kind == "Component" and .metadata.name == "k8s-dogu-operator") | .metadata.annotations."argocd.argoproj.io/sync-wave" == "1"' "$tmp/first" > /dev/null
 yq -e 'select(.kind == "MutatingWebhookConfiguration") | .metadata.annotations."cert-manager.io/inject-ca-from" == "k8tz/core-k8tz-tls"' "$tmp/first" > /dev/null
 
-render --api-versions cert-manager.io/v1/Certificate --api-versions cert-manager.io/v1/Issuer > "$tmp/managed"
+render --set k8tz.enabled=true --api-versions cert-manager.io/v1/Certificate --api-versions cert-manager.io/v1/Issuer > "$tmp/managed"
 yq -e 'select(.kind == "Issuer") | .metadata.name == "core-k8tz-selfsigned"' "$tmp/managed" > /dev/null
 yq -e 'select(.kind == "Certificate") | (.spec.issuerRef.name == "core-k8tz-selfsigned" and .spec.dnsNames[0] == "core.k8tz.svc")' "$tmp/managed" > /dev/null
 if grep -q 'name: issue-certificate' "$tmp/managed"; then
@@ -88,5 +107,7 @@ fi
 yq -e "$operator | (.global.timezone == \"America/Phoenix\" and .controllerManager.env.authRegistrationEnabled)" "$tmp/active" > /dev/null
 yq -e 'select(.kind == "Deployment" and .metadata.name == "core-k8tz") | .spec.template.spec.containers[0].args[2] == "America/Phoenix"' "$tmp/active" > /dev/null
 yq -e 'select(.kind == "MutatingWebhookConfiguration") | .webhooks[0] |
-  (.failurePolicy == "Ignore" and .objectSelector.matchExpressions[0].key == "dogu.name" and
+  (.failurePolicy == "Ignore" and .objectSelector == null and
+  (.matchConditions[0].expression | contains("dogu.name")) and
+  (.matchConditions[0].expression | contains("k8s.cloudogu.com/dogu-pod")) and
   .namespaceSelector.matchExpressions[0].values[0] == "ecosystem")' "$tmp/active" > /dev/null

@@ -9,8 +9,8 @@ global:
 skipPreconditionValidation: true
 loadbalancer-annotations: {}
 use-lop-idp: false
-# Omit enabled to install k8tz on new instances and preserve activation on upgrades.
-# Set enabled explicitly to migrate an existing instance or opt out.
+# Until the pinned Dogu Operator supports timezoneProbe and V3 Pod annotations, opt in
+# with k8tz.enabled and a compatible components.k8s-dogu-operator.version override.
 k8tz: {}
 k8s-component-operator:
   enabled: true
@@ -30,7 +30,7 @@ k8s-component-operator:
       enabled: true
 components:
   k8s-dogu-operator-crd:
-    version: 3.5.0
+    version: 3.8.0
   k8s-dogu-operator:
     version: 3.39.2
     valuesObject:
