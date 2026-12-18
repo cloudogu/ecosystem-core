@@ -14,10 +14,6 @@ Values (optional):
 */ -}}
 
 {{- $timeout := .Values.cleanup.timeoutSeconds | default 900 -}}
-{{- $registry := .Values.cleanup.image.registry | default "docker.io" -}}
-{{- $repo := .Values.cleanup.image.repository | default "alpine/kubectl" -}}
-{{- $tag  := .Values.cleanup.image.tag | default "" -}}
-{{- $image := printf "%s/%s:%s" $registry $repo $tag -}}
 
 ---
 apiVersion: v1
@@ -95,7 +91,7 @@ spec:
       {{- end }}
       containers:
         - name: cleaner
-          image: {{ $image | quote }}
+          image: {{ include "ecosystem-core.kubectlImage" . | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: TIMEOUT_SECONDS

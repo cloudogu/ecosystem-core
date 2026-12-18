@@ -6,7 +6,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Release.Name }}-k8tz-probe
+  name: {{ include "k8tz.probeName" . }}
   namespace: {{ .Release.Namespace }}
 data:
   probe.sh: |-
@@ -102,7 +102,7 @@ spec:
       restartPolicy: Never
       serviceAccountName: {{ .Release.Name }}-default-config
       {{- if $waitForK8tz }}
-      {{- $image := printf "%s/%s:%s" .Values.cleanup.image.registry .Values.cleanup.image.repository .Values.cleanup.image.tag }}
+      {{- $image := include "ecosystem-core.kubectlImage" . }}
       initContainers:
         - name: wait-for-k8tz
           image: {{ $image | quote }}

@@ -14,6 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/* Modified by Cloudogu: Core and k8tz use the same probe ConfigMap to identify an active installation. */}}
+{{- define "k8tz.probeName" -}}
+{{- printf "%s-k8tz-probe" .Release.Name -}}
+{{- end -}}
+
 {{/* Helm does not persist defaults. Decide once per render so all templates agree, even
      during an upgrade that restores a missing probe ConfigMap or webhook. */}}
 {{- define "k8tz.enabled" -}}
@@ -25,7 +30,7 @@ limitations under the License.
     {{- end -}}
     {{- $active = .Values.enabled -}}
   {{- else if .Release.IsUpgrade -}}
-    {{- $probe := lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-k8tz-probe" .Release.Name) -}}
+    {{- $probe := lookup "v1" "ConfigMap" .Release.Namespace (include "k8tz.probeName" .) -}}
     {{- $existing := or $probe (lookup "admissionregistration.k8s.io/v1" "MutatingWebhookConfiguration" "" (include "k8tz.fullname" .)) -}}
     {{- $annotations := ($existing.metadata | default dict).annotations | default dict -}}
     {{- $active = and (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) -}}

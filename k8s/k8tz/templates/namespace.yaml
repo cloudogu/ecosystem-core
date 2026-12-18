@@ -1,3 +1,4 @@
+{{/* Modified by Cloudogu: only create the namespace when Core enables k8tz. */}}
 {{- if and (include "k8tz.enabled" .) .Values.namespace .Values.createNamespace }}
 apiVersion: v1
 kind: Namespace

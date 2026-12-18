@@ -41,7 +41,9 @@ CA-Injector konfiguriert den Webhook. Für einen vorhandenen Issuer `k8tz.webhoo
 
 Den Dogu-Operator im Namespace des Core-Releases installieren. Sein Pre-Install-Hook prüft V2- und V3-Pods
 getrennt per serverseitigem Dry-Run. Beide müssen den konfigurierten `TZ`-Wert und den Mount `/usr/share/zoneinfo`
-erhalten. Core prüft dies ebenfalls vor Abschluss der Installation. Den ersten Blueprint erst anwenden, wenn der Operator bereit ist.
+erhalten. Setzt der Component-Operator eine unterbrochene Installation als Upgrade fort, läuft die Prüfung erneut,
+solange das Deployment des Dogu-Operators fehlt. Core prüft dies ebenfalls vor Abschluss der Installation.
+Den ersten Blueprint erst anwenden, wenn der Operator bereit ist.
 
 Argo CD rendert Core bei jedem Sync als Neuinstallation. Damit k8tz aktiv bleibt, `k8tz.enabled: true` explizit setzen.
 Argo CD legt die Dogu-Operator-Component nach der Probe in Sync-Welle 1 an.
@@ -54,10 +56,17 @@ nicht in Git speichern und den Zugriff auf Helm-Release-Secrets beschränken. Di
 
 ### Upgrade einer bestehenden Instanz
 
+Für `status.descriptor` bei V3-Dogus benötigt der Dogu-Operator `k8s-dogu-operator-crd` ab Version 3.8.0 innerhalb von 3.x.
+Falls `--reuse-values` eine ältere Version übernimmt, `components.k8s-dogu-operator-crd.version` explizit auf `3.8.0` setzen.
+
 Zur Aktivierung `k8tz.enabled: true` setzen und `data.timezone` aus `k8s-dogu-operator-manager-config` nach `global.timezone`
 übernehmen. Den alten Schlüssel `timezone` aus `components.k8s-dogu-operator.valuesObject.global` oder der über
 `valuesConfigRef` referenzierten ConfigMap entfernen. Helm die vollständige aktualisierte Values-Datei übergeben,
 damit kein alter Override erhalten bleibt.
+
+Bei einer späteren Deaktivierung von k8tz `global.timezone` beibehalten. Core übergibt den Wert weiterhin an den
+Dogu-Operator für `TZ` in V2-Dogus. Neue Pods erhalten dann keine Zonendateien mehr von k8tz. Ohne `global.timezone`
+gelten weiterhin die bisherigen Einstellungen des Operators.
 
 Reguläre Helm-Upgrades überspringen die Probe. Nach Aktivierung oder Zeitzonenänderung den k8tz-Rollout abwarten
 und den gewünschten Wert in der ConfigMap des Operators prüfen. Dann die Dogu-Pods neu erstellen. Ein Container-Neustart

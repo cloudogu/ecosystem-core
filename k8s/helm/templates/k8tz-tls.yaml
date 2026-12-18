@@ -70,7 +70,7 @@ spec:
       {{- end }}
       containers:
         - name: issue-certificate
-          image: "{{ .Values.cleanup.image.registry }}/{{ .Values.cleanup.image.repository }}:{{ .Values.cleanup.image.tag }}"
+          image: {{ include "ecosystem-core.kubectlImage" . | quote }}
           command: ["/bin/sh", "-ec"]
           args:
             - |

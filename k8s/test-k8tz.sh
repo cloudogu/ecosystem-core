@@ -35,7 +35,7 @@ operatorOverride=(--set-string components.k8s-dogu-operator.version=3.40.2-local
 
 # --reuse-values replaces the parent defaults with those of the previous release.
 cp -R "$chart" "$tmp/upgrade"
-yq -i 'del(.k8tz)' "$tmp/upgrade/values.yaml"
+yq -i 'del(.k8tz) | .components.k8s-dogu-operator-crd.version = "3.5.0"' "$tmp/upgrade/values.yaml"
 legacy=components.k8s-dogu-operator.valuesObject.global.timezone=America/Phoenix
 operator='select(.kind == "Component" and .metadata.name == "k8s-dogu-operator") | .spec.valuesYamlOverwrite | from_yaml'
 chart="$tmp/upgrade" render --is-upgrade --set "$legacy" > "$tmp/old"
@@ -45,9 +45,17 @@ if grep -qE 'charts/k8tz/|wait-for-k8tz' "$tmp/old"; then
   exit 1
 fi
 
+chart="$tmp/upgrade" reject --is-upgrade --set k8tz.enabled=true
+grep -q 'k8s-dogu-operator-crd.version' "$tmp/error"
+for version in 3.7.0 4.0.0-rc.1 latest; do
+  reject --set "k8tz.enabled=true,components.k8s-dogu-operator-crd.version=$version"
+  grep -q 'k8s-dogu-operator-crd.version' "$tmp/error"
+done
+
 reject --set-string k8tz.enabled=false
 reject --set k8tz.enabled=null
 reject --set k8tz.enabled=true --set "$legacy"
+reject --is-upgrade --set k8tz.enabled=false,global.timezone=Asia/Kathmandu --set "$legacy"
 reject --set k8tz.enabled=true,k8tz.global.timezone=America/Phoenix
 reject --set k8tz.enabled=true,components.k8s-dogu-operator.valuesConfigRef.name=overrides
 reject --set k8tz.enabled=true,components.k8s-dogu-operator.deployNamespace=elsewhere
@@ -84,8 +92,10 @@ if grep -q 'name: issue-certificate' "$tmp/managed"; then
   exit 1
 fi
 
-render --set k8tz.enabled=false > "$tmp/off"
+render --is-upgrade --set k8tz.enabled=false,global.timezone=America/Phoenix,use-lop-idp=true > "$tmp/off"
+yq -e "$operator | (.global.timezone == \"America/Phoenix\" and .controllerManager.env.authRegistrationEnabled)" "$tmp/off" > /dev/null
 render --is-upgrade > "$tmp/legacy"
+yq -e "$operator | .global.timezone == null" "$tmp/legacy" > /dev/null
 if grep -Eq 'charts/k8tz/|wait-for-k8tz|timezoneProbe|core-k8tz-' "$tmp/off" "$tmp/legacy"; then
   echo 'Explicit opt-out and legacy upgrade must omit all k8tz resources' >&2
   exit 1
@@ -99,7 +109,8 @@ render --set k8tz.enabled=true,k8tz.webhook.certManager.enabled=false \
 yq -e 'select(.kind == "Secret" and .metadata.name == "core-k8tz-tls") | (.data."tls.crt" == "Y2VydA==" and .data."tls.key" == "a2V5")' "$tmp/pem" > /dev/null
 yq -e 'select(.kind == "MutatingWebhookConfiguration") | .webhooks[0].clientConfig.caBundle == "Y2E="' "$tmp/pem" > /dev/null
 
-chart="$tmp/upgrade" render --is-upgrade --set "$legacy" --set k8tz.enabled=true,global.timezone=America/Phoenix,use-lop-idp=true > "$tmp/active"
+chart="$tmp/upgrade" render --is-upgrade --set "$legacy" --set components.k8s-dogu-operator-crd.version=3.8.0 \
+  --set k8tz.enabled=true,global.timezone=America/Phoenix,use-lop-idp=true > "$tmp/active"
 if grep -q 'name: wait-for-k8tz' "$tmp/active"; then
   echo 'A regular upgrade must not depend on webhook availability' >&2
   exit 1
